@@ -10,7 +10,7 @@ test('a fresh quick call is ready without a prompt or key', async () => {
   assert.equal(d.params.stream, true)
   assert.equal(d.timeout, 120)
   assert.equal(d.key, '')
-  assert.equal(mod.defaults(true).user,'Reply with OK only.')
+  assert.equal(mod.defaults(true).user, 'Reply with OK only.')
   d.params.temperature = 1
   assert.equal(mod.defaults().params.temperature, 0)
 })

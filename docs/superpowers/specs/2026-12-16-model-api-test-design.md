@@ -1,6 +1,6 @@
 # 模型测试 · Model API Test
 
-`dsh-plugin-model-api-test` · 设计稿 · 2026-12-16 · 待确认
+`dsh-plugin-model-api-test` · 设计基线 · 2026-12-16 · 已确认
 
 ## 1. 目标和边界
 

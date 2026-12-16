@@ -5,8 +5,17 @@
   "author": "Model API Test contributors",
   "type": "module",
   "license": "MIT",
-  "keywords": ["dsh", "deepseek-harness", "openai", "anthropic", "dashscope", "model-testing"],
-  "engines": { "dsh": "^0.3.0-rc.3" },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "openai",
+    "anthropic",
+    "dashscope",
+    "model-testing"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
   "main": "./dist/index.js",
   "exports": {
     ".": "./dist/index.js",
@@ -16,23 +25,47 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["dist/*.js", "locale/*.json", "icon.svg", "cordis.patch.yml", "README*.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "docs/protocols.md"],
+  "files": [
+    "dist/*.js",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README*.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/protocols.md",
+    "docs/development.md"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-layout"] }
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "format": "prettier --write src tests scripts",
     "check": "tsc --noEmit",
-    "test": "node --test \"tests/**/*.test.ts\"",
-    "verify": "npm run check && npm run build && npm test",
-    "pack:release": "node scripts/pack.mjs"
+    "test": "npm run build && node --test --test-timeout=30000 \"tests/**/*.test.ts\"",
+    "verify": "npm run check && npm test",
+    "pack:release": "npm run build && node scripts/pack.mjs"
   },
   "devDependencies": {
     "@types/node": "24.10.0",
     "@types/react": "19.2.2",
     "esbuild": "0.28.2",
     "fflate": "0.8.2",
+    "prettier": "3.6.2",
     "typescript": "5.9.3",
     "zod": "4.3.6"
   }

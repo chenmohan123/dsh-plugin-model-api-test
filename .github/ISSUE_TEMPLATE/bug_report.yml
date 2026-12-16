@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem without including secrets or private request data.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include API keys, authorization headers, private prompts, images, or unredacted provider responses. For security vulnerabilities, follow SECURITY.md instead of opening a public issue.
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH version
+      description: Include the exact version if known.
+      placeholder: ""
+    validations:
+      required: false
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Include the package version you installed, if known.
+      placeholder: ""
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, runtime, language, and relevant non-sensitive setup.
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide the smallest reproducible sequence. Use fake keys and redact endpoints that contain credentials.
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include a redacted error or status code if helpful.
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Checks already run
+      description: List commands actually run and their results. Do not claim checks that were not run.
+      placeholder: ""
+    validations:
+      required: false

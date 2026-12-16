@@ -24,7 +24,10 @@ function fixture() {
         open = true
         return {
           global: {
-            get() { assert.ok(open); return current },
+            get() {
+              assert.ok(open)
+              return current
+            },
             async set(next: unknown) {
               assert.ok(open)
               if (fail.write) throw new Error('disk full')
@@ -32,7 +35,9 @@ function fixture() {
               current = next
             },
           },
-          async close() { open = false },
+          async close() {
+            open = false
+          },
         }
       },
     },
@@ -59,15 +64,35 @@ function fixture() {
 }
 
 const direct = (patch: Partial<Draft> = {}): Draft => ({
-  ...defaults(), model: 'small', url: 'https://api.example.test/v1', key: 'demo-secret', ...patch,
+  ...defaults(),
+  model: 'small',
+  url: 'https://api.example.test/v1',
+  key: 'demo-secret',
+  ...patch,
 })
-const template: Template = { id: '', name: 'JSON example', user: '{"q":0}', system: 'be brief', userMode: 'json', systemMode: 'text' }
+const template: Template = {
+  id: '',
+  name: 'JSON example',
+  user: '{"q":0}',
+  system: 'be brief',
+  userMode: 'json',
+  systemMode: 'text',
+}
 
 function selected(lib: Library, index = 0): Draft {
   const m = lib.models[index]
-  const c = lib.connections.find(item => item.id === m.connectionId)
-  return { ...defaults(), ...c, modelId: m.id, model: m.model, provider: m.provider,
-    connectionId: m.connectionId, params: m.params, revision: lib.revision, stored: c?.hasKey }
+  const c = lib.connections.find((item) => item.id === m.connectionId)
+  return {
+    ...defaults(),
+    ...c,
+    modelId: m.id,
+    model: m.model,
+    provider: m.provider,
+    connectionId: m.connectionId,
+    params: m.params,
+    revision: lib.revision,
+    stored: c?.hasKey,
+  }
 }
 
 function first(store: Store, draft = direct()) {
@@ -77,9 +102,20 @@ function first(store: Store, draft = direct()) {
 test('remember is opt-in, and a restarted library contains no test inputs or credential values', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
-  const draft = direct({ user: 'private question', raw: 'private body', images: [{ name: 'private.jpg', size: 5, data: 'private image' }],
-    headers: { 'X-Trace': 'ok', Authorization: 'Bearer demo-secret', 'x-API-key': 'private header' } })
-  const snapshot = await store.act({ op: 'save', revision: 0, name: 'Small', draft, note: 'local', info: { id: 'small', vision: false } })
+  const draft = direct({
+    user: 'private question',
+    raw: 'private body',
+    images: [{ name: 'private.jpg', size: 5, data: 'private image' }],
+    headers: { 'X-Trace': 'ok', Authorization: 'Bearer demo-secret', 'x-API-key': 'private header' },
+  })
+  const snapshot = await store.act({
+    op: 'save',
+    revision: 0,
+    name: 'Small',
+    draft,
+    note: 'local',
+    info: { id: 'small', vision: false },
+  })
   assert.equal(snapshot.revision, 1)
   assert.equal(snapshot.models[0].params.temperature, 0)
   assert.equal(snapshot.models[0].info?.vision, false)
@@ -99,7 +135,13 @@ test('remember is opt-in, and a restarted library contains no test inputs or cre
 test('only explicit, matching, current direct drafts receive credentials, including private headers', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
-  const lib = await first(store, direct({ listUrl: 'https://api.example.test/list', headers: { 'X-Token': 'header-secret', trace: 'visible' } }))
+  const lib = await first(
+    store,
+    direct({
+      listUrl: 'https://api.example.test/list',
+      headers: { 'X-Token': 'header-secret', trace: 'visible' },
+    }),
+  )
   assert.equal(lib.connections[0].hasKey, true)
   assert.doesNotMatch(JSON.stringify(lib) + f.disk(), /demo-secret|header-secret/)
   const draft = selected(lib)
@@ -114,10 +156,20 @@ test('only explicit, matching, current direct drafts receive credentials, includ
   const anonymous = direct({ stored: true, key: '' })
   assert.deepEqual(await resumed.resolve(anonymous), anonymous)
   for (const patch of [
-    { revision: undefined }, { revision: 0 }, { modelId: 'unknown' }, { model: 'other' }, { connectionId: 'unknown' },
-    { url: 'https://other.test' }, { url: 'https://api.example.test/other' }, { listUrl: 'https://other.test' },
-    { provider: 'other' }, { auth: 'x-api-key' }, { protocol: 'responses' }, { exact: true },
-  ] as Partial<Draft>[]) await assert.rejects(resumed.resolve({ ...draft, ...patch }))
+    { revision: undefined },
+    { revision: 0 },
+    { modelId: 'unknown' },
+    { model: 'other' },
+    { connectionId: 'unknown' },
+    { url: 'https://other.test' },
+    { url: 'https://api.example.test/other' },
+    { listUrl: 'https://other.test' },
+    { provider: 'other' },
+    { auth: 'x-api-key' },
+    { protocol: 'responses' },
+    { exact: true },
+  ] as Partial<Draft>[])
+    await assert.rejects(resumed.resolve({ ...draft, ...patch }))
   f.records.clear()
   await assert.rejects(resumed.resolve(draft))
 })
@@ -127,15 +179,23 @@ test('a second model shares the connection and preserves its key until a target 
   const store = await openStore(f.ctx)
   const original = await first(store)
   const stale = selected(original)
-  const shared = await store.act({ op: 'save', revision: original.revision, name: 'large',
-    draft: { ...stale, modelId: undefined, model: 'large' } })
+  const shared = await store.act({
+    op: 'save',
+    revision: original.revision,
+    name: 'large',
+    draft: { ...stale, modelId: undefined, model: 'large' },
+  })
   assert.equal(shared.models.length, 2)
   assert.equal(shared.connections.length, 1)
   assert.equal((await store.resolve(selected(shared, 1))).key, 'demo-secret')
   await assert.rejects(store.resolve(stale))
   await assert.rejects(store.act({ op: 'save', revision: shared.revision, name: 'stale', draft: stale }))
-  const edited = await store.act({ op: 'save', revision: shared.revision, name: 'renamed',
-    draft: { ...selected(shared), url: 'https://new.example.test' } })
+  const edited = await store.act({
+    op: 'save',
+    revision: shared.revision,
+    name: 'renamed',
+    draft: { ...selected(shared), url: 'https://new.example.test' },
+  })
   assert.equal(edited.models.length, 2)
   assert.equal(edited.connections.length, 1)
   assert.equal(edited.models[0].id, original.models[0].id)
@@ -164,10 +224,19 @@ test('DSH models save only provider data, and missing references never create ne
 test('same-revision saves are serialized and the queue survives a rejection', async () => {
   const store = await openStore(fixture().ctx)
   const outcomes = await Promise.allSettled([first(store), first(store)])
-  assert.deepEqual(outcomes.map(x => x.status), ['fulfilled', 'rejected'])
+  assert.deepEqual(
+    outcomes.map((x) => x.status),
+    ['fulfilled', 'rejected'],
+  )
   const lib = await store.snapshot()
   assert.equal(lib.revision, 1)
-  const updated = await store.act({ op: 'save', revision: 1, name: 'New', draft: selected(lib), clearKey: true })
+  const updated = await store.act({
+    op: 'save',
+    revision: 1,
+    name: 'New',
+    draft: selected(lib),
+    clearKey: true,
+  })
   assert.equal(updated.connections[0].hasKey, false)
   assert.equal(updated.revision, 2)
 })
@@ -176,10 +245,17 @@ test('failed credential writes and failed commits preserve the last good binding
   const f = fixture()
   const store = await openStore(f.ctx)
   const original = await first(store)
-  const rotate = () => store.act({ op: 'save', revision: 1, remember: true, name: 'New', draft: { ...selected(original), key: 'next-key' } })
+  const rotate = () =>
+    store.act({
+      op: 'save',
+      revision: 1,
+      remember: true,
+      name: 'New',
+      draft: { ...selected(original), key: 'next-key' },
+    })
   for (const failure of ['remember', 'write'] as const) {
     f.fail[failure] = true
-    await assert.rejects(rotate(), error => error instanceof Error && !error.message.includes('demo-secret'))
+    await assert.rejects(rotate(), (error) => error instanceof Error && !error.message.includes('demo-secret'))
     f.fail[failure] = false
     assert.deepEqual(await store.snapshot(), original)
     assert.equal((await store.resolve(selected(original))).key, 'demo-secret')
@@ -200,7 +276,11 @@ test('custom templates and complete default preferences survive restart and are 
   const created = await store.act({ op: 'template', revision: builtin.revision, template })
   const id = created.templates[0].id
   assert.ok(id)
-  const updated = await store.act({ op: 'template', revision: created.revision, template: { ...template, id, name: 'Renamed' } })
+  const updated = await store.act({
+    op: 'template',
+    revision: created.revision,
+    template: { ...template, id, name: 'Renamed' },
+  })
   assert.deepEqual(updated.templates, [{ ...template, id, name: 'Renamed' }])
   const model = lib.models[0].id
   const saved = await store.act({ op: 'defaults', revision: updated.revision, model, template: id })
@@ -211,14 +291,21 @@ test('custom templates and complete default preferences survive restart and are 
   assert.equal(restored.defaultTemplate, id)
   assert.equal(restored.templates[0].userMode, 'json')
   await assert.rejects(resumed.act({ op: 'defaults', revision: saved.revision, template: 'unknown' }))
-  await assert.rejects(resumed.act({ op: 'delete', revision: saved.revision, kind: 'connections', id: lib.connections[0].id }))
+  await assert.rejects(
+    resumed.act({ op: 'delete', revision: saved.revision, kind: 'connections', id: lib.connections[0].id }),
+  )
   const noTemplate = await resumed.act({ op: 'delete', revision: saved.revision, kind: 'templates', id })
   assert.equal(noTemplate.defaultTemplate, undefined)
   assert.equal(noTemplate.defaultModel, model)
   const noModel = await resumed.act({ op: 'delete', revision: noTemplate.revision, kind: 'models', id: model })
   assert.equal(noModel.defaultModel, undefined)
   assert.equal(noModel.connections[0].hasKey, true)
-  const empty = await resumed.act({ op: 'delete', revision: noModel.revision, kind: 'connections', id: lib.connections[0].id })
+  const empty = await resumed.act({
+    op: 'delete',
+    revision: noModel.revision,
+    kind: 'connections',
+    id: lib.connections[0].id,
+  })
   assert.deepEqual(empty.connections, [])
   assert.equal(f.records.size, 0)
 })
@@ -228,7 +315,10 @@ test('cleanup failure reports the committed change, detaches immediately, and re
   const store = await openStore(f.ctx)
   const lib = await first(store)
   f.fail.remove = true
-  await assert.rejects(store.act({ op: 'save', revision: 1, draft: selected(lib), name: 'Cleared', clearKey: true }), /已保存/)
+  await assert.rejects(
+    store.act({ op: 'save', revision: 1, draft: selected(lib), name: 'Cleared', clearKey: true }),
+    /已保存/,
+  )
   const cleared = await store.snapshot()
   assert.equal(cleared.connections[0].hasKey, false)
   assert.equal(cleared.revision, 2)
@@ -243,16 +333,31 @@ test('cleanup failure reports the committed change, detaches immediately, and re
 test('portable data is allowlisted, excludes credentials, raw input and preferences, and requires opt-in for templates', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
-  const lib = await first(store, direct({
-    url: 'https://api.example.test/v1?api-version=2025&api_key=demo-secret#demo-secret',
-    listUrl: 'https://api.example.test/models?sig=demo-secret',
-    headers: { 'X-Trace': 'ok', Cookie: 'demo-secret', 'X-Private-Key': 'demo-secret' },
-    params: { stream: false, includeUsage: false, temperature: 0, extra: { seed: 17, nested: [{ token: 'demo-secret' }], messages: [{ content: 'test-data' }] } },
-    raw: 'test-data', user: 'test-data', system: 'test-data',
-  }))
+  const lib = await first(
+    store,
+    direct({
+      url: 'https://api.example.test/v1?api-version=2025&api_key=demo-secret#demo-secret',
+      listUrl: 'https://api.example.test/models?sig=demo-secret',
+      headers: { 'X-Trace': 'ok', Cookie: 'demo-secret', 'X-Private-Key': 'demo-secret' },
+      params: {
+        stream: false,
+        includeUsage: false,
+        temperature: 0,
+        extra: { seed: 17, nested: [{ token: 'demo-secret' }], messages: [{ content: 'test-data' }] },
+      },
+      raw: 'test-data',
+      user: 'test-data',
+      system: 'test-data',
+    }),
+  )
   assert.doesNotMatch(JSON.stringify(lib) + f.disk(), /demo-secret|test-data/)
   const withTemplate = await store.act({ op: 'template', revision: 1, template })
-  await store.act({ op: 'defaults', revision: 2, model: lib.models[0].id, template: withTemplate.templates[0].id })
+  await store.act({
+    op: 'defaults',
+    revision: 2,
+    model: lib.models[0].id,
+    template: withTemplate.templates[0].id,
+  })
   const data = await store.exportData(false)
   assert.equal(data.schemaVersion, 1)
   assert.deepEqual(Object.keys(data).sort(), ['connections', 'models', 'schemaVersion'])
@@ -273,8 +378,15 @@ test('import never grants credential access from JSON or from an existing unlist
   const store = await openStore(f.ctx)
   const lib = await first(store)
   const source = await store.exportData(false)
-  const connection = { ...source.connections[0], id: 'other', name: 'Imported', key: 'fake',
-    hasKey: true, binding: [...f.records.keys()][0].split('/')[1], headers: { Authorization: 'fake' } }
+  const connection = {
+    ...source.connections[0],
+    id: 'other',
+    name: 'Imported',
+    key: 'fake',
+    hasKey: true,
+    binding: [...f.records.keys()][0].split('/')[1],
+    headers: { Authorization: 'fake' },
+  }
   const model = { ...source.models[0], id: 'otherModel', name: 'Other model', connectionId: connection.id }
   const data = { schemaVersion: 1, connections: [connection], models: [model] }
   const imported = await store.act({ op: 'import', conflict: 'skip', revision: 1, data })
@@ -285,11 +397,13 @@ test('import never grants credential access from JSON or from an existing unlist
   await assert.rejects(store.resolve({ ...selected(imported, 1), stored: true }))
   assert.equal((await store.resolve(selected(imported))).key, 'demo-secret')
   for (const invalid of [
-    { ...data, schemaVersion: 2 }, { ...data, connections: [connection, connection] },
+    { ...data, schemaVersion: 2 },
+    { ...data, connections: [connection, connection] },
     { ...data, connections: [], models: [{ ...model, connectionId: lib.connections[0].id }] },
     { ...data, connections: [{ ...connection, url: 'https://user:pass@example.test' }] },
     { ...data, models: [{ ...model, provider: 'ambiguous' }] },
-  ]) await assert.rejects(store.act({ op: 'import', conflict: 'overwrite', revision: 2, data: invalid }))
+  ])
+    await assert.rejects(store.act({ op: 'import', conflict: 'overwrite', revision: 2, data: invalid }))
   assert.deepEqual(await store.snapshot(), imported)
 })
 
@@ -330,18 +444,27 @@ test('import skips dependents of skipped connections, copies graphs and clears o
 test('credentials in custom header values, tool options and URLs stay out of configuration', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
-  const lib = await first(store, direct({
-    url: 'https://api.example.test/v1?session=demo-secret&region=us',
-    headers: { 'X-Internal': 'Bearer demo-secret', 'X-Custom': 'demo-secret', 'X-Trace': 'public' },
-    params: { stream: true, schema: { type: 'object', properties: { token: { type: 'string' } } },
-      tools: [{ type: 'function', function: { name: 'example' }, options: { apiKey: 'demo-secret' } }],
-      extra: { max_tokens: 5, nested: { key: 'demo-secret' } } },
-  }))
+  const lib = await first(
+    store,
+    direct({
+      url: 'https://api.example.test/v1?session=demo-secret&region=us',
+      headers: { 'X-Internal': 'Bearer demo-secret', 'X-Custom': 'demo-secret', 'X-Trace': 'public' },
+      params: {
+        stream: true,
+        schema: { type: 'object', properties: { token: { type: 'string' } } },
+        tools: [{ type: 'function', function: { name: 'example' }, options: { apiKey: 'demo-secret' } }],
+        extra: { max_tokens: 5, nested: { key: 'demo-secret' } },
+      },
+    }),
+  )
   assert.deepEqual(lib.connections[0].headers, { 'X-Trace': 'public' })
   assert.equal(lib.connections[0].url, 'https://api.example.test/v1?region=us')
   assert.equal(lib.models[0].params.schema?.properties.token.type, 'string')
   assert.equal(lib.models[0].params.extra?.max_tokens, 5)
-  assert.doesNotMatch(JSON.stringify(lib) + f.disk() + JSON.stringify(await store.exportData(true)), /demo-secret/)
+  assert.doesNotMatch(
+    JSON.stringify(lib) + f.disk() + JSON.stringify(await store.exportData(true)),
+    /demo-secret/,
+  )
   const live = await store.resolve(selected(lib))
   assert.equal(live.headers['X-Custom'], 'demo-secret')
   assert.equal(live.headers['X-Internal'], 'Bearer demo-secret')
@@ -350,8 +473,16 @@ test('credentials in custom header values, tool options and URLs stay out of con
 test('malformed save actions cannot create records or fall back to another endpoint', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
-  for (const invalid of [{ url: 'https:relative' }, { key: 123 }, { timeout: 3601 }, { model: ' ' }, { headers: { Bad: 'line\nbreak' } }]) {
-    await assert.rejects(store.act({ op: 'save', revision: 0, name: 'Bad', draft: direct(invalid as Partial<Draft>) }))
+  for (const invalid of [
+    { url: 'https:relative' },
+    { key: 123 },
+    { timeout: 3601 },
+    { model: ' ' },
+    { headers: { Bad: 'line\nbreak' } },
+  ]) {
+    await assert.rejects(
+      store.act({ op: 'save', revision: 0, name: 'Bad', draft: direct(invalid as Partial<Draft>) }),
+    )
   }
   assert.equal((await store.snapshot()).revision, 0)
   assert.equal(f.records.size, 0)

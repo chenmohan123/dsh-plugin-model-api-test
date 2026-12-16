@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest a user-facing improvement or protocol capability.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the user need and constraints. Do not include real credentials, private prompts, or provider data you are not authorized to share.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What task is difficult or missing today?
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain the change and how you expect it to behave.
+      placeholder: ""
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      placeholder: ""
+    validations:
+      required: false
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Compatibility, privacy, or cost considerations
+      description: Mention relevant protocol differences, data handling, or possible request charges.
+      placeholder: ""
+    validations:
+      required: false

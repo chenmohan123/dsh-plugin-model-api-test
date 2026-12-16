@@ -1,0 +1,51 @@
+# 开发说明 / Development Guide
+
+本仓库使用 TypeScript、npm、Node.js `node:test`、esbuild 和 DSH 插件清单。`package.json` 当前声明插件版本 `0.1.0`，并声明 DSH 引擎范围 `^0.3.0-rc.3`；这不是对任何 DSH 版本的实测声明。开发要求 Node.js 24 或更新版本。
+
+This repository uses TypeScript, npm, Node.js `node:test`, esbuild, and a DSH plugin manifest. `package.json` currently declares plugin version `0.1.0` and DSH engine range `^0.3.0-rc.3`; these are not claims of testing against any DSH version. Development requires Node.js 24 or newer.
+
+## 获取依赖与验证 / Install dependencies and verify
+
+从仓库根目录运行 / From the repository root, run:
+
+```sh
+npm ci
+npm run verify
+npm run pack:release
+```
+
+`verify` 检查源码和测试类型、构建两端入口并运行离线测试。`pack:release` 在 `release/` 生成可解压安装的 ZIP 和同名 `.sha256` 校验文件。解压目录不需要安装依赖。开发时也可以直接在 DSH 插件管理器选择构建后的仓库根目录。修改后执行 `npm run build` 并在 DSH 重新加载插件。
+
+`verify` checks source and test types, builds both entry points and runs offline tests. `pack:release` creates an installable ZIP and companion `.sha256` file in `release/`. The extracted plugin requires no dependency installation. For development, link the built repository directory through DSH Plugins. Rebuild and reload the plugin after changes.
+
+## 发布步骤 / Preparing a release
+
+1. 核对 MIT 署名、版本号、变更记录和已验证的 DSH 版本。用脱敏截图补充用户文档。只记录授权后实际验证过的提供商和模型。
+2. 在 GitHub 创建对应版本的 Git 标签，例如 `v0.1.0`。手动运行 **Prepare draft release**，指定已有标签。工作流从仓库信息生成主页、问题反馈及源码字段，检查版本和 SHA-256 后创建草稿。
+3. 下载草稿中的 ZIP，在干净环境验证安装、启动、停用和卸载，检查已知限制后再发布。
+
+Review attribution, version, changelog, verified DSH versions and sanitized screenshots. Create a matching version tag and dispatch **Prepare draft release** with that tag. The workflow uses the GitHub repository for package links. Verify the draft ZIP on a clean installation and document tested providers and limitations before publishing.
+
+## 代码边界 / Code boundaries
+
+- `src/shared/types.ts` 定义连接、草稿、请求、响应、结果、模型资料、保存条目和主动探测等共享类型。
+- 设计将 Host 的 DSH 路由和直连请求分开：直连请求使用当前目标连接；DSH 管理路由使用宿主提供的模型调用服务。不要混用两个来源的凭据。
+- 每次调用只包含当前输入，不携带上一轮历史。模型返回的工具调用数据用于展示或检查，不由插件执行。
+- 请求、错误信息、复制内容和测试样本不得泄露密钥。只在本地模拟服务中测试协议和失败路径；默认验证不依赖真实模型或付费服务。
+- 对于设计或实现尚未完成的功能，文档应明确标记为计划中，不要用规划内容代替实现或验证证据。
+
+- `src/shared/types.ts` defines shared types for connections, drafts, wire requests, decoded results, outcomes, model metadata, saved records, and explicit probes.
+- The design separates DSH-managed routes from direct requests: direct requests use the selected connection, while DSH routes use the host-provided model service. Do not mix credentials from these sources.
+- Each call contains only the current input, without prior-turn history. Tool-call data returned by a model is displayed or inspected; the plugin does not execute it.
+- Requests, errors, copied content, and test fixtures must not expose credentials. Test protocols and failure paths with local mock services; routine verification must not depend on real models or paid services.
+- Mark unfinished designed or implemented features as planned. Do not present plans as implementation or verification evidence.
+
+## 发布包与验证边界 / Release package and verification boundary
+
+安装用户应从 GitHub Releases 下载维护者发布的 `dsh-plugin-model-api-test-0.1.0.zip`（仅在该资产实际存在时）。解压后，DSH 的 **插件 → 添加插件 → 本地目录** 应指向直接包含 `package.json` 清单的目录。不要把 GitHub 自动生成的源码压缩包当作插件包。
+
+Installers should download the maintainer-provided `dsh-plugin-model-api-test-0.1.0.zip` from GitHub Releases, if that asset actually exists. After extraction, DSH's **Plugins → Add Plugin → Local Directory** should point to the directory that directly contains the `package.json` manifest. Do not treat GitHub-generated source archives as plugin packages.
+
+真实服务商测试、实际桌面兼容性、发布包安装和 GitHub 发布状态必须分别记录实际证据。本地单元测试、manifest 中的版本范围或生成 ZIP 本身都不能替代这些验证。
+
+Record real-provider tests, desktop compatibility, installation of the release package, and GitHub publication status separately with actual evidence. Local unit tests, a manifest version range, or a generated ZIP do not substitute for those checks.

@@ -1,0 +1,54 @@
+name: Prepare draft release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+        description: Existing version tag matching the package, e.g. v0.1.0
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check the selected tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: node -e "if (process.env.TAG !== 'v' + require('./package.json').version) process.exit(1)"
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+      - run: npm run pack:release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: release/*
+          if-no-files-found: error
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: release
+      - name: Verify checksums
+        working-directory: release
+        run: sha256sum --check *.sha256
+      - name: Create unpublished release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release create "$TAG" release/*.zip release/*.sha256 --verify-tag --draft --generate-notes --repo "$GITHUB_REPOSITORY"
