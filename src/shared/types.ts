@@ -1,0 +1,133 @@
+export type Protocol = 'chat' | 'responses' | 'messages' | 'dashscope'
+export type Translate = (zh: string, en: string) => string
+export type Mode = 'text' | 'json'
+export type Probe = 'connect' | 'vision' | 'structured' | 'tools' | 'thinking'
+export type Dict = Record<string, any>
+export interface Photo { name: string; data: string; size: number; width?: number; height?: number } // data URL
+export interface Params {
+  stream: boolean
+  temperature?: number
+  thinking?: 'on' | 'off'
+  thinkingFormat?: 'auto' | 'effort' | 'deepseek' | 'qwen' | 'adaptive' | 'budget'
+  effort?: string
+  budget?: number
+  seed?: number
+  maxTokens?: number
+  maxField?: string
+  topP?: number
+  topK?: number
+  frequencyPenalty?: number
+  presencePenalty?: number
+  repetitionPenalty?: number
+  stop?: string[]
+  includeUsage?: boolean
+  format?: 'text' | 'json_object' | 'json_schema'
+  schema?: Dict
+  extra?: Dict
+  tools?: Dict[]
+}
+export interface Connection {
+  protocol: Protocol
+  url: string
+  listUrl?: string
+  exact?: boolean
+  auth?: 'auto' | 'bearer' | 'x-api-key' | 'none'
+  version?: string
+  dashMode?: 'auto' | 'text' | 'multimodal'
+  headers: Record<string,string>
+  timeout: number // seconds
+}
+export interface Prompt {
+  system: string
+  user: string
+  systemMode: Mode
+  userMode: Mode
+}
+export interface Draft extends Connection, Prompt {
+  model: string
+  provider?: string // set only for DSH managed routes
+  key: string // transient
+  params: Params
+  images: Photo[]
+  raw?: string // editable request JSON, undefined for form
+  connectionId?: string
+  modelId?: string // saved model record
+  revision?: number // library snapshot version
+  stored?: boolean // explicitly use saved credentials
+}
+export interface WireRequest { url: string; headers: Record<string,string>; body: Dict }
+export interface ModelInfo {
+  id: string
+  name?: string
+  provider?: string
+  context?: number
+  maxInput?: number
+  maxOutput?: number
+  vision?: boolean
+  tools?: boolean
+  structured?: boolean
+  thinking?: boolean
+  efforts?: string[]
+  price?: string
+  source?: string
+}
+export interface Usage { input?: number; output?: number; total?: number; reasoning?: number; cached?: number; cacheWrite?: number }
+export type Status = 'success' | 'truncated' | 'refused' | 'interrupted' | 'failed' | 'cancelled' | 'timeout'
+export interface Piece { type: 'text' | 'reasoning' | 'raw'; value: string; replace?: boolean }
+export interface Decoded {
+  text: string
+  reasoning: string
+  usage: Usage
+  status: Status
+  finish?: string
+  error?: string
+  tools?: unknown[]
+  model?: string
+  requestId?: string
+  raw?: string
+  streamed?: boolean
+}
+export interface Outcome extends Decoded {
+  http?: number
+  headers?: Record<string,string>
+  request?: WireRequest
+  first?: number
+  answer?: number
+  duration: number
+  speed?: number
+  verdict?: string
+}
+export interface SavedConnection extends Connection { id: string; name: string; hasKey: boolean }
+export interface SavedModel { id: string; name: string; model: string; connectionId?: string; provider?: string; params: Params; note?: string; info?: ModelInfo }
+export interface Template extends Prompt { id: string; name: string }
+export interface Library {
+  revision: number
+  connections: SavedConnection[]
+  models: SavedModel[]
+  templates: Template[]
+  defaultModel?: string
+  defaultTemplate?: string
+}
+export type LibraryAction = {revision:number} & (
+  | {op:'save'; draft:Draft; name:string; connectionName?:string; note?:string; info?:ModelInfo; remember?:boolean; clearKey?:boolean}
+  | {op:'template'; template:Template} // empty id for new
+  | {op:'delete'; kind:'connections'|'models'|'templates'; id:string}
+  | {op:'defaults'; model?:string; template?:string} // complete replacement
+  | {op:'import'; data:unknown; conflict:'skip'|'copy'|'overwrite'}
+)
+export interface Store {
+  snapshot(): Promise<Library>
+  act(action:LibraryAction): Promise<Library>
+  resolve(draft:Draft): Promise<Draft>
+  exportData(templates:boolean): Promise<Dict>
+  close(): Promise<void>
+}
+export interface EditorProps {
+  d: Draft
+  change: (patch:Partial<Draft>)=>void
+  t: Translate
+  invalid: (key:string, message:string)=>void
+}
+export interface PromptProps extends EditorProps { en:boolean; protectPrompt:boolean }
+export interface AdvancedProps extends EditorProps { onRaw:()=>void; reset:()=>void; efforts?:string[] }
+export interface JsonProps { text:string; t:Translate }
