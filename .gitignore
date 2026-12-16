@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+.superpowers/
+coverage/
+*.log
+.env*
+!.env.example
+*.local.json
+.DS_Store
+Thumbs.db
