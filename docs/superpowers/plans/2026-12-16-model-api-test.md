@@ -95,7 +95,7 @@
 
 - [x] 本地模拟服务测试 `assert.equal(calls,1)`、`assert.equal(outcome.text,'OK')`、无认证、流式与取消、无 DSH 历史和脱敏，`assert.equal(started,1)` 验证并发 1 时取消后队列停止。运行 `npm test` 识别尚未实现的场景。
 - [x] 完成设计第 2、3、6、7、8 节。默认一键测试、原始报文与复制、目标变更、模板管理、批量和对比按调用分离。主面板显示各目标、进度和统计，迟到事件按运行 ID 忽略。
-- [x] 运行 `npm run check`、`npm test`、`npm run build`，检查桌面注册并验证可用的交互，提交代码。
+- [x] 运行 `npm run check`、`npm test`、`npm run build`，检查桌面注册、目录读取与可用的离线交互，提交代码。
 
 ### Task 8: 开源发布候选
 
@@ -106,3 +106,9 @@
 - [x] 用 `assert.ok(files.includes('dist/client.js'))`、`assert.ok(!files.some(x=>x.startsWith('tests/')))` 检查真实包和插件注册。先运行 `node --test tests/integration/package.test.ts` 验证缺失产物。
 - [x] 按设计第 9、10 节完成文档与打包、CI 和手动发布流程。无真实 GitHub 账号时采用项目贡献者署名，避免猜测远端地址。
 - [x] 运行 `npm ci`, `npm run verify`, `npm run pack:release` 并校验产物和 Git 差异。记录实际验证范围，提交，保留在本地开发分支。
+
+### 本地验收记录（2026-12-17）
+
+- Windows DSH Desktop `0.3.0-rc.3` 已安装本地目录版。侧栏和主面板均注册了 `model-api-test`，只读模型目录可以正常返回。
+- 四协议的流式和普通 JSON 请求均经过本机回环 HTTP 服务验证。`npm run check:desktop` 在隔离目录加载解压后的 ZIP，使用桌面运行时和离线模型适配器，检查单轮流式结果、重启读取、修改模板后的排队请求、脱敏、导出、清除凭据及卸载。
+- 桌面控制授权超时，尚未实测界面显示、粘贴图片、主题切换和快捷键操作。没有调用真实云模型，也没有向 GitHub 推送或发布。

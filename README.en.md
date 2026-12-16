@@ -6,7 +6,7 @@
 
 ## Installation
 
-Download `dsh-plugin-model-api-test-0.1.0.zip` from this project's GitHub **Releases** page and extract it to a local directory you intend to keep. In DSH, open **Plugins → Add Plugin → Local Directory** and select the extracted directory that **directly contains the `package.json` plugin manifest**. To update, extract the new version to a local directory and reload it through DSH's plugin manager.
+Extract `dsh-plugin-model-api-test-0.1.0.zip` to a local directory you intend to keep. In DSH, open **Plugins → Add Plugin → Local Directory** and select the extracted directory that **directly contains the `package.json` plugin manifest**. Build the ZIP locally using the development steps below or download it from GitHub **Releases** once published. To update, extract the new version to a local directory and reload it through DSH's plugin manager.
 
 The declared DSH range is `^0.3.0-rc.3`. Local loading, sidebar and panel registration, and catalog access were checked on Windows Desktop `0.3.0-rc.3`. Build GitHub source archives before installation using the [development guide](docs/development.md).
 
@@ -68,7 +68,11 @@ Click **Save model** to save a connection, model, and parameters for later selec
 
 ### Compare models and run a batch
 
-Choose **Compare**, select 2–4 targets, and start the test; each target uses the current input and displays its own request result. Choose **Batch** to repeat a test for one or more targets. Defaults are 3 runs per model, concurrency 1, and a 0 ms interval, with up to 100 requests per batch. Before sending, review the targets, parameters, and total request count in the confirmation dialog. You can stop queued and running calls.
+Choose **Compare** and select 2–4 targets. Each target uses the current input and displays its own result. Choose **Batch** to repeat a test for one or more targets. Defaults are 3 runs per model, concurrency 1, and a 0 ms interval, with up to 100 requests per batch. You can stop queued and running calls.
+
+When **Share temperature and output limit** is selected, a shared limit takes precedence over conflicting fields in each target's extra JSON. Leave it blank to keep each target's own limit. For example, a shared limit of `64` overrides a saved `max_tokens` of `4096` for this run. The saved value stays at `4096`. Before sending, review the target addresses and total request count, then expand **Parameters** to see the effective settings for each target.
+
+Unrelated template or preference edits leave the queue running. If a target's saved model, connection or credentials change, the plugin stops using the outdated configuration for that target.
 
 ## Usage notes
 
