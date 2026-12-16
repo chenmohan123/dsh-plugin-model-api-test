@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model API test",
+    "description": "Open Model API test in the sidebar. Select a model or enter an endpoint and model ID for a single-turn request. Test four protocols, images, streams and multiple models. The selected provider receives your input and may charge for calls. Only saved configurations and templates persist. Disabling stops tests and removes the panel."
+  }
+}

@@ -25,7 +25,7 @@ function modelsTarget(d: Draft, url: string, detail: boolean): URL {
 }
 
 // Limit decoded bytes across all pages, including compressed and chunked responses.
-async function readPage(response: Response, budget: {remaining: number}) {
+async function readPage(response: Response, budget: { remaining: number }) {
   if (!response.ok) {
     await response.body?.cancel()
     const hint = response.status === 404 ? ' 可手动填写模型 ID / Enter the model ID manually.' : ''
@@ -37,14 +37,14 @@ async function readPage(response: Response, budget: {remaining: number}) {
   let text = ''
   try {
     while (true) {
-      const {value, done} = await reader.read()
+      const { value, done } = await reader.read()
       if (done) break
       budget.remaining -= value.byteLength
       if (budget.remaining < 0) {
         await reader.cancel()
         throw new Error('Model catalog exceeds the 8 MiB size limit')
       }
-      text += decoder.decode(value, {stream: true})
+      text += decoder.decode(value, { stream: true })
     }
   } finally {
     reader.releaseLock()
@@ -59,12 +59,17 @@ async function readPage(response: Response, budget: {remaining: number}) {
   return page
 }
 
-export async function discover(d: Draft, url: string, headers: Record<string, string>,
-  signal: AbortSignal, detail: boolean): Promise<ModelInfo[]> {
+export async function discover(
+  d: Draft,
+  url: string,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  detail: boolean,
+): Promise<ModelInfo[]> {
   const target = modelsTarget(d, url, detail)
   const timeout = AbortSignal.timeout(Math.ceil(d.timeout * 1000))
   const stop = AbortSignal.any([signal, timeout])
-  const budget = {remaining: maxBytes}
+  const budget = { remaining: maxBytes }
   const models = new Map<string, ModelInfo>()
   const visited = new Set<string>()
   const dash = d.protocol === 'dashscope'
@@ -73,7 +78,7 @@ export async function discover(d: Draft, url: string, headers: Record<string, st
     stop.throwIfAborted()
     if (visited.has(target.href)) throw new Error('Repeated model catalog page cursor')
     visited.add(target.href)
-    const response = await fetch(target, {headers, signal: stop, redirect: 'manual'})
+    const response = await fetch(target, { headers, signal: stop, redirect: 'manual' })
     const page = await readPage(response, budget)
     stop.throwIfAborted()
     const rows = dash ? page.output?.models : detail && page.id ? [page] : page.data
@@ -89,14 +94,15 @@ export async function discover(d: Draft, url: string, headers: Record<string, st
     // Pagination can only change fixed query keys. Never follow service-supplied URLs.
     if (detail) return [...models.values()]
     if (dash) {
-      const {total, page_no} = page.output
+      const { total, page_no } = page.output
       if (page_no !== undefined && page_no !== number) throw new Error('Unexpected model catalog page number')
       if (!rows.length || !Number.isSafeInteger(total) || entries >= total) return [...models.values()]
       target.searchParams.set('page_no', String(number + 1))
     } else {
       if (page.has_more !== true) return [...models.values()]
       const cursor = page.last_id ?? rows.at(-1)?.id
-      if (typeof cursor !== 'string' || !cursor || cursor.length > 4096) throw new Error('Invalid model catalog cursor')
+      if (typeof cursor !== 'string' || !cursor || cursor.length > 4096)
+        throw new Error('Invalid model catalog cursor')
       target.searchParams.set(d.protocol === 'messages' ? 'after_id' : 'after', cursor)
     }
   }

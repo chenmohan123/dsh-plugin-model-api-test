@@ -5,14 +5,21 @@ import { checkParams, formParams } from './encode/params.ts'
 
 export { buildHeaders, inferProtocol, modelsUrl } from './encode/endpoint.ts'
 
-const inputFields = /^(?:model|messages|input|prompt|system|instructions|images|contents|url|baseurl|endpoint|provider)$/
-const sessionFields = /^(?:previousresponseid|responseid|conversation(id)?|session(id)?|thread(id)?|history|parentmessageid|container|contextid)$/
-const credentialFields = /^(?:apikey|xapikey|key|headers|authorization|auth|accesstoken|token|password|credentials|secret)$/
+const inputFields =
+  /^(?:model|messages|input|prompt|system|instructions|images|contents|url|baseurl|endpoint|provider)$/
+const sessionFields =
+  /^(?:previousresponseid|responseid|conversation(id)?|session(id)?|thread(id)?|history|parentmessageid|container|contextid)$/
+const credentialFields =
+  /^(?:apikey|xapikey|key|headers|authorization|auth|accesstoken|token|password|credentials|secret)$/
 
 function isDeclaration(tool: unknown): boolean {
   if (!isObject(tool)) return false
   if (tool.type === 'function') return typeof (tool.function?.name ?? tool.name) === 'string'
-  return (tool.type === undefined || tool.type === 'custom') && typeof tool.name === 'string' && isObject(tool.input_schema)
+  return (
+    (tool.type === undefined || tool.type === 'custom') &&
+    typeof tool.name === 'string' &&
+    isObject(tool.input_schema)
+  )
 }
 
 // Only check request fields here. A property named "model" in a tool's JSON Schema is data.
@@ -20,14 +27,18 @@ function checkFields(fields: Dict, extra: boolean) {
   for (const [key, value] of Object.entries(fields)) {
     const normalized = key.toLowerCase().replace(/[-_]/g, '')
     if (extra && inputFields.test(normalized)) throw new Error('额外 JSON 不能更改目标或输入')
-    if (sessionFields.test(normalized) || normalized === 'store' && value !== false) {
+    if (sessionFields.test(normalized) || (normalized === 'store' && value !== false)) {
       throw new Error('仅支持单轮请求，不能引用历史、会话或开启 store')
     }
-    if (credentialFields.test(normalized)) throw new Error('请求体或额外 JSON 不能包含凭据，请通过密钥和请求头设置')
+    if (credentialFields.test(normalized))
+      throw new Error('请求体或额外 JSON 不能包含凭据，请通过密钥和请求头设置')
     if (normalized === 'tools' && (!Array.isArray(value) || !value.every(isDeclaration))) {
       throw new Error('仅允许声明函数工具，不支持托管工具')
     }
-    if (['mcpservers', 'enablesearch', 'enablecodeinterpreter', 'websearchoptions'].includes(normalized) && value) {
+    if (
+      ['mcpservers', 'enablesearch', 'enablecodeinterpreter', 'websearchoptions'].includes(normalized) &&
+      value
+    ) {
       throw new Error('单轮测试不支持开启服务端托管工具')
     }
     if (isObject(value) && ['parameters', 'extrabody'].includes(normalized)) checkFields(value, true)

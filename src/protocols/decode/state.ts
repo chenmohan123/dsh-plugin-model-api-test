@@ -2,7 +2,7 @@ import type { Decoded, Dict, Piece, Protocol, Usage } from '../../shared/types.t
 import { DecodeError } from './frames.ts'
 
 export function list(value: unknown): Dict[] {
-  return Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : []
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : []
 }
 
 export function text(value: unknown): string {
@@ -63,9 +63,20 @@ export class State {
     update('input', u.input_tokens ?? u.prompt_tokens)
     update('output', u.output_tokens ?? u.completion_tokens)
     update('total', u.total_tokens)
-    update('reasoning', u.output_tokens_details?.reasoning_tokens ?? u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens)
-    update('cached', u.cache_read_input_tokens ?? u.input_tokens_details?.cached_tokens
-      ?? u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cached_tokens)
+    update(
+      'reasoning',
+      u.output_tokens_details?.reasoning_tokens ??
+        u.completion_tokens_details?.reasoning_tokens ??
+        u.reasoning_tokens,
+    )
+    update(
+      'cached',
+      u.cache_read_input_tokens ??
+        u.input_tokens_details?.cached_tokens ??
+        u.prompt_tokens_details?.cached_tokens ??
+        u.prompt_cache_hit_tokens ??
+        u.cached_tokens,
+    )
     update('cacheWrite', u.cache_creation_input_tokens ?? u.prompt_tokens_details?.cache_creation_input_tokens)
   }
 
@@ -73,18 +84,31 @@ export class State {
     if (typeof reason !== 'string' || !reason || reason === 'null') return
     this.result.finish = reason
     switch (reason) {
-      case 'length': case 'max_tokens': case 'max_output_tokens': case 'model_context_window_exceeded': case 'incomplete':
+      case 'length':
+      case 'max_tokens':
+      case 'max_output_tokens':
+      case 'model_context_window_exceeded':
+      case 'incomplete':
         this.result.status = 'truncated'
         break
-      case 'content_filter': case 'refusal': case 'refused': case 'safety':
+      case 'content_filter':
+      case 'refusal':
+      case 'refused':
+      case 'safety':
         this.result.status = 'refused'
         break
-      case 'in_progress': case 'queued':
+      case 'in_progress':
+      case 'queued':
         this.result.status = 'interrupted'
         this.result.error = '模型尚未完成响应 / Response is still pending'
         break
-      case 'cancelled': case 'canceled': this.result.status = 'cancelled'; break
-      case 'failed': case 'error': throw new DecodeError(reason)
+      case 'cancelled':
+      case 'canceled':
+        this.result.status = 'cancelled'
+        break
+      case 'failed':
+      case 'error':
+        throw new DecodeError(reason)
     }
   }
 

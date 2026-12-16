@@ -1,22 +1,12 @@
 import { z } from 'zod'
+import { sensitive, privateHeader } from '../shared/credentials.ts'
+export { privateHeader } from '../shared/credentials.ts'
 
 const text = z.string().trim().min(1)
 const mode = z.enum(['text', 'json'])
 const optionalNumber = z.number().optional()
 const optionalBoolean = z.boolean().optional()
 const optionalString = z.string().optional()
-
-// Do not classify max_tokens, token budgets, etc. as credentials.
-function sensitive(name: string): boolean {
-  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '')
-  return /authorization|authentication|cookie|apikey|accesskey|subscriptionkey|secret|password|passwd|signature|credential|session|authtoken|previousresponse|conversation/.test(key)
-    || /(?:token|auth|key)$/.test(key) || ['sig', 'pwd', 'code'].includes(key)
-}
-
-export function privateHeader(name: string, value: string, key = '') {
-  return sensitive(name) || /^\s*(?:bearer|basic)\s+\S|^\s*sk-[a-z0-9_-]{8,}/i.test(value)
-    || !!key && value.includes(key)
-}
 
 const url = text.transform((value, ctx) => {
   const parsed = URL.parse(value)
@@ -31,53 +21,110 @@ const url = text.transform((value, ctx) => {
   return parsed.href
 })
 
-export const headers = z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/), z.string().regex(/^[^\r\n\0]*$/))
+export const headers = z.record(
+  z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/),
+  z.string().regex(/^[^\r\n\0]*$/),
+)
 export const connection = z.object({
-  id: text, name: text, protocol: z.enum(['chat', 'responses', 'messages', 'dashscope']),
-  url, listUrl: z.union([url, z.literal('')]).optional(), exact: optionalBoolean,
-  auth: z.enum(['auto', 'bearer', 'x-api-key', 'none']).optional(), version: optionalString,
-  dashMode: z.enum(['auto', 'text', 'multimodal']).optional(), timeout: z.number().min(1).max(3600),
-  headers: headers.transform(fields => Object.fromEntries(Object.entries(fields).filter(([name, value]) => !privateHeader(name, value)))),
+  id: text,
+  name: text,
+  protocol: z.enum(['chat', 'responses', 'messages', 'dashscope']),
+  url,
+  listUrl: z.union([url, z.literal('')]).optional(),
+  exact: optionalBoolean,
+  auth: z.enum(['auto', 'bearer', 'x-api-key', 'none']).optional(),
+  version: optionalString,
+  dashMode: z.enum(['auto', 'text', 'multimodal']).optional(),
+  timeout: z.number().min(1).max(3600),
+  headers: headers.transform((fields) =>
+    Object.fromEntries(Object.entries(fields).filter(([name, value]) => !privateHeader(name, value))),
+  ),
 })
 
-const transient = /^(?:messages?|system|user|prompt|input|instructions|images?|image_url|raw|request|response|history|conversation|previous_response_id|headers|binding|stored|__proto__|constructor|prototype)$/i
+const transient =
+  /^(?:messages?|system|user|prompt|input|instructions|images?|image_url|raw|request|response|history|conversation|previous_response_id|headers|binding|stored|__proto__|constructor|prototype)$/i
 type Json = z.infer<ReturnType<typeof z.json>>
 function portable(value: Json, properties = false): Json {
-  if (Array.isArray(value)) return value.map(item => portable(item))
+  if (Array.isArray(value)) return value.map((item) => portable(item))
   if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value)
-    .filter(([name]) => properties || (!sensitive(name) && !transient.test(name)))
-    .map(([name, item]) => [name, portable(item, ['properties', '$defs', 'definitions', 'patternProperties'].includes(name))]))
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([name]) => properties || (!sensitive(name) && !transient.test(name)))
+      .map(([name, item]) => [
+        name,
+        portable(item, ['properties', '$defs', 'definitions', 'patternProperties'].includes(name)),
+      ]),
+  )
 }
 
-const extension = z.record(z.string(), z.json()).transform(value => portable(value) as Record<string, Json>)
+const extension = z.record(z.string(), z.json()).transform((value) => portable(value) as Record<string, Json>)
 const params = z.object({
-  stream: z.boolean(), temperature: optionalNumber, thinking: z.enum(['on', 'off']).optional(),
+  stream: z.boolean(),
+  temperature: optionalNumber,
+  temperatureExplicit: optionalBoolean,
+  thinking: z.enum(['on', 'off']).optional(),
   thinkingFormat: z.enum(['auto', 'effort', 'deepseek', 'qwen', 'adaptive', 'budget']).optional(),
-  effort: optionalString, budget: optionalNumber, seed: optionalNumber, maxTokens: optionalNumber,
-  maxField: optionalString, topP: optionalNumber, topK: optionalNumber, frequencyPenalty: optionalNumber,
-  presencePenalty: optionalNumber, repetitionPenalty: optionalNumber, stop: z.array(z.string()).optional(),
-  includeUsage: optionalBoolean, format: z.enum(['text', 'json_object', 'json_schema']).optional(),
-  schema: extension.optional(), extra: extension.optional(), tools: z.array(extension).optional(),
+  effort: optionalString,
+  budget: optionalNumber,
+  seed: optionalNumber,
+  maxTokens: optionalNumber,
+  maxField: optionalString,
+  topP: optionalNumber,
+  topK: optionalNumber,
+  frequencyPenalty: optionalNumber,
+  presencePenalty: optionalNumber,
+  repetitionPenalty: optionalNumber,
+  stop: z.array(z.string()).optional(),
+  includeUsage: optionalBoolean,
+  format: z.enum(['text', 'json_object', 'json_schema']).optional(),
+  schema: extension.optional(),
+  extra: extension.optional(),
+  tools: z.array(extension).optional(),
 })
 const info = z.object({
-  id: text, name: optionalString, provider: optionalString, context: optionalNumber,
-  maxInput: optionalNumber, maxOutput: optionalNumber, vision: optionalBoolean, tools: optionalBoolean,
-  structured: optionalBoolean, thinking: optionalBoolean, efforts: z.array(z.string()).optional(),
-  price: optionalString, source: optionalString,
+  id: text,
+  name: optionalString,
+  provider: optionalString,
+  context: optionalNumber,
+  maxInput: optionalNumber,
+  maxOutput: optionalNumber,
+  vision: optionalBoolean,
+  tools: optionalBoolean,
+  structured: optionalBoolean,
+  thinking: optionalBoolean,
+  efforts: z.array(z.string()).optional(),
+  price: optionalString,
+  source: optionalString,
 })
-export const model = z.object({
-  id: text, name: text, model: text, connectionId: text.optional(), provider: text.optional(),
-  params, note: optionalString, info: info.optional(),
-}).refine(item => !!item.connectionId !== !!item.provider)
+export const model = z
+  .object({
+    id: text,
+    name: text,
+    model: text,
+    connectionId: text.optional(),
+    provider: text.optional(),
+    params,
+    note: optionalString,
+    info: info.optional(),
+  })
+  .refine((item) => !!item.connectionId !== !!item.provider)
 
 export const template = z.object({
-  id: text, name: text, system: z.string(), user: z.string(), systemMode: mode, userMode: mode,
+  id: text,
+  name: text,
+  system: z.string(),
+  user: z.string(),
+  systemMode: mode,
+  userMode: mode,
 })
 
 export const library = z.object({
-  revision: z.int().nonnegative(), connections: z.array(connection), models: z.array(model),
-  templates: z.array(template), defaultModel: optionalString, defaultTemplate: optionalString,
+  revision: z.int().nonnegative(),
+  connections: z.array(connection),
+  models: z.array(model),
+  templates: z.array(template),
+  defaultModel: optionalString,
+  defaultTemplate: optionalString,
 })
 const binding = z.string().regex(/^cred-[a-f0-9-]{36}$/)
 export const stateSchema = library.extend({

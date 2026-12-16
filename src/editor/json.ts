@@ -1,4 +1,6 @@
-type ParseResult = { value: unknown; error?: never } | { value?: never; error: {line: number; column: number} }
+type ParseResult =
+  | { value: unknown; error?: never }
+  | { value?: never; error: { line: number; column: number } }
 
 // Keep the original lexemes. JSON.parse/stringify would round IDs, discard duplicate
 // keys and change escape sequences. Scanning strings directly also handles large data URLs.
@@ -31,10 +33,14 @@ function invalidOffset(text: string) {
     const start = offset
     offset += token.length
     if (/^\s/.test(token)) continue
-    if (['', '[', ',', ':'].includes(prev) && [']', '}', ',', ':'].includes(token) &&
-        !(prev === '[' && token === ']')) return start
+    if (
+      ['', '[', ',', ':'].includes(prev) &&
+      [']', '}', ',', ':'].includes(token) &&
+      !(prev === '[' && token === ']')
+    )
+      return start
     if (token.length === 1 && !/[{}[\]":,0-9]/.test(token)) {
-      const literal = ['true','false','null'].find(s => s[0] === token)
+      const literal = ['true', 'false', 'null'].find((s) => s[0] === token)
       if (literal) {
         for (let i = 0; i < literal.length; i++) if (text[start + i] !== literal[i]) return start + i
       }
@@ -47,18 +53,20 @@ function invalidOffset(text: string) {
 
 export function parseJson(text: string): ParseResult {
   try {
-    return {value: JSON.parse(text)}
+    return { value: JSON.parse(text) }
   } catch (error) {
     const match = /at position (\d+)(?: \(line \d+ column \d+\))?$/.exec(String(error))
     const offset = match ? Number(match[1]) : invalidOffset(text)
     const lines = text.slice(0, offset).split(/\r\n?|\n/)
-    return {error:{line:lines.length, column:lines.at(-1)!.length + 1}}
+    return { error: { line: lines.length, column: lines.at(-1)!.length + 1 } }
   }
 }
 
 export function formatJson(text: string, format: 'compact' | 'pretty') {
   if (parseJson(text).error) return text
-  let out = '', prev = '', depth = 0
+  let out = '',
+    prev = '',
+    depth = 0
   for (const token of lex(text)) {
     if (/^\s/.test(token)) continue
     if (format === 'pretty') {
@@ -75,7 +83,7 @@ export function formatJson(text: string, format: 'compact' | 'pretty') {
   return out
 }
 
-type Token = {text: string; kind: 'key' | 'string' | 'number' | 'literal' | 'plain'}
+type Token = { text: string; kind: 'key' | 'string' | 'number' | 'literal' | 'plain' }
 
 export function tokens(text: string) {
   const parts: Token[] = []
@@ -84,16 +92,23 @@ export function tokens(text: string) {
   for (const token of lex(text)) {
     // Bound both the node count and the work spent scanning long non-JSON output.
     if (parts.length >= 5000 || offset >= 128 * 1024) {
-      parts.push({text:text.slice(offset), kind:'plain'})
+      parts.push({ text: text.slice(offset), kind: 'plain' })
       break
     }
     offset += token.length
     colon.lastIndex = offset
-    const kind = token[0] === '"' ? colon.test(text) ? 'key' : 'string'
-      : /^[-\d]/.test(token) ? 'number'
-      : /^(true|false|null)$/.test(token) ? 'literal' : 'plain'
+    const kind =
+      token[0] === '"'
+        ? colon.test(text)
+          ? 'key'
+          : 'string'
+        : /^[-\d]/.test(token)
+          ? 'number'
+          : /^(true|false|null)$/.test(token)
+            ? 'literal'
+            : 'plain'
     if (kind === 'plain' && parts.at(-1)?.kind === kind) parts.at(-1)!.text += token
-    else parts.push({text:token, kind})
+    else parts.push({ text: token, kind })
   }
   return parts
 }
@@ -101,6 +116,8 @@ export function tokens(text: string) {
 // Display only. The clipboard, editor and request all retain the complete source.
 export function foldImages(text: string) {
   // V8's regexp stack can overflow on multi-MiB images with a {1024,} quantifier.
-  return text.replace(/("(?:data:image\/(?:png|jpeg|webp);base64,|data"\s*:\s*"))([a-z0-9+/]+={0,2})"/gi,
-    (original, prefix, data) => data.length < 1024 ? original : `${prefix}… [Base64 × ${data.length}]"`)
+  return text.replace(
+    /("(?:data:image\/(?:png|jpeg|webp);base64,|data"\s*:\s*"))([a-z0-9+/]+={0,2})"/gi,
+    (original, prefix, data) => (data.length < 1024 ? original : `${prefix}… [Base64 × ${data.length}]"`),
+  )
 }

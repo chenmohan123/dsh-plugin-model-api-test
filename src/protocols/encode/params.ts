@@ -3,19 +3,25 @@ import { isObject } from './input.ts'
 
 const lengths = ['max_tokens', 'max_completion_tokens', 'max_output_tokens']
 const numericFields = {
-  temperature: 'temperature', seed: 'seed', topP: 'top_p', topK: 'top_k', frequencyPenalty: 'frequency_penalty',
-  presencePenalty: 'presence_penalty', repetitionPenalty: 'repetition_penalty',
+  temperature: 'temperature',
+  seed: 'seed',
+  topP: 'top_p',
+  topK: 'top_k',
+  frequencyPenalty: 'frequency_penalty',
+  presencePenalty: 'presence_penalty',
+  repetitionPenalty: 'repetition_penalty',
 } as const
 
 function thinking({ params: p, protocol, model }: Draft, out: Dict) {
   const { thinking, budget, thinkingFormat: format = 'auto' } = p
   const effort = p.effort?.trim() || undefined
   if (!thinking && !effort && budget === undefined) return
-  if (thinking === 'off' && (budget !== undefined || effort && effort !== 'none')) {
+  if (thinking === 'off' && (budget !== undefined || (effort && effort !== 'none'))) {
     throw new Error('关闭思考时请移除思考预算和深度')
   }
   if (thinking === 'on' && effort === 'none') throw new Error('开启思考与 none 深度冲突')
-  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 0)) throw new Error('思考预算须为非负整数')
+  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 0))
+    throw new Error('思考预算须为非负整数')
 
   if (protocol === 'messages') {
     if (budget !== undefined) {
@@ -29,7 +35,7 @@ function thinking({ params: p, protocol, model }: Draft, out: Dict) {
     }
     return
   }
-  if (protocol === 'dashscope' || protocol === 'chat' && format === 'qwen') {
+  if (protocol === 'dashscope' || (protocol === 'chat' && format === 'qwen')) {
     if (budget !== undefined && effort && /^qwen3\.8-/i.test(model)) {
       throw new Error('Qwen3.8 不支持同时指定思考预算和深度')
     }
@@ -65,10 +71,43 @@ function responseFormat(protocol: Protocol, { format: type, schema }: Params, ou
 function maxField({ protocol, params }: Draft) {
   const field = params.maxField?.trim()
   if (!field || field === 'auto') return protocol === 'responses' ? 'max_output_tokens' : 'max_tokens'
-  if (!/^[a-zA-Z][\w-]*$/.test(field) || /^(?:constructor|prototype|model|input|headers|system|messages|instructions|parameters|stream|store|tools)$/i.test(field)) {
+  if (
+    !/^[a-zA-Z][\w-]*$/.test(field) ||
+    /^(?:constructor|prototype|model|input|headers|system|messages|instructions|parameters|stream|store|tools)$/i.test(
+      field,
+    )
+  ) {
     throw new Error('输出长度字段无效，请使用独立的参数名')
   }
   return field
+}
+
+/** Suppress an incompatible preset only. A manually entered zero is intentional. */
+export function omitDefaultTemperature(d: Draft) {
+  const p = d.params
+  if (d.raw !== undefined || p.temperature !== 0 || p.temperatureExplicit || p.extra?.temperature !== undefined)
+    return false
+  const model = d.model.trim().toLowerCase()
+  const claude = /^claude-(?:opus-4-[789]|(?:opus|sonnet|haiku|fable)-5)(?:-|$)/.test(model)
+  if (d.protocol === 'messages' || (d.provider && claude)) {
+    return (
+      claude ||
+      p.thinking === 'on' ||
+      p.budget !== undefined ||
+      ['adaptive', 'enabled'].includes(p.extra?.thinking?.type)
+    )
+  }
+  if (d.protocol !== 'chat' && d.protocol !== 'responses') return false
+  const effort =
+    p.extra?.reasoning?.effort ??
+    p.extra?.reasoning_effort ??
+    p.effort ??
+    (p.thinking === 'on' ? 'medium' : 'none')
+  return (
+    /^o(?:1|3|4)(?:-|$)/.test(model) ||
+    /^gpt-5(?:$|-(?:mini|nano|pro|codex|\d{4})(?:-|$))/.test(model) ||
+    (/^gpt-5\.[12](?:-|$)/.test(model) && effort !== 'none')
+  )
 }
 
 export function formParams(d: Draft): Dict {
@@ -76,9 +115,12 @@ export function formParams(d: Draft): Dict {
   const out: Dict = {}
   for (const key of Object.keys(numericFields) as (keyof typeof numericFields)[]) {
     if (p[key] === undefined) continue
+    if (key === 'temperature' && omitDefaultTemperature(d)) continue
     const name = numericFields[key]
-    if ((protocol === 'responses' || protocol === 'messages') &&
-        (key === 'seed' || name.endsWith('_penalty') || protocol === 'responses' && key === 'topK')) {
+    if (
+      (protocol === 'responses' || protocol === 'messages') &&
+      (key === 'seed' || name.endsWith('_penalty') || (protocol === 'responses' && key === 'topK'))
+    ) {
       throw new Error(`此协议不原生支持 ${name}，兼容扩展可通过额外 JSON 传入`)
     }
     if (!Number.isFinite(p[key])) throw new Error(`${name} 必须是有限数值`)
@@ -102,7 +144,8 @@ export function formParams(d: Draft): Dict {
   const max = p.maxTokens ?? (protocol === 'messages' ? 1024 : undefined)
   if (max !== undefined) {
     const key = maxField(d)
-    if (key in out || !Number.isSafeInteger(max) || max <= 0) throw new Error('请检查输出上限的字段名和正整数值')
+    if (key in out || !Number.isSafeInteger(max) || max <= 0)
+      throw new Error('请检查输出上限的字段名和正整数值')
     out[key] = max
   }
   return structuredClone(out)
@@ -110,14 +153,15 @@ export function formParams(d: Draft): Dict {
 
 export function checkParams(d: Draft, body: Dict) {
   if ('stream' in body && typeof body.stream !== 'boolean') throw new Error('stream 必须为布尔值')
-  const out = d.protocol === 'dashscope' ? body.parameters ?? {} : body
+  const out = d.protocol === 'dashscope' ? (body.parameters ?? {}) : body
   if (!isObject(out)) throw new Error('parameters 必须是 JSON 对象')
   const fields = new Set(lengths)
   if (d.raw === undefined && d.params.maxTokens !== undefined) fields.add(maxField(d))
-  if ([...fields].filter(key => key in out).length > 1) throw new Error('请只保留一个输出长度上限字段')
+  if ([...fields].filter((key) => key in out).length > 1) throw new Error('请只保留一个输出长度上限字段')
   if (d.protocol === 'messages') {
     const key = d.raw === undefined ? maxField(d) : 'max_tokens'
-    if (!Number.isSafeInteger(out[key]) || out[key] < 1) throw new Error('Messages 需要正整数输出上限 max_tokens')
+    if (!Number.isSafeInteger(out[key]) || out[key] < 1)
+      throw new Error('Messages 需要正整数输出上限 max_tokens')
     if (out.thinking?.budget_tokens >= out[key]) throw new Error('Messages 思考预算必须小于输出上限 max_tokens')
   }
 }

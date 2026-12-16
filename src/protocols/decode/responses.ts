@@ -28,34 +28,51 @@ export function responses(state: State) {
     const response = frame.response ?? frame
     if (response !== frame) state.metadata(response)
     switch (event) {
-      case 'response.output_text.delta': case 'response.output_text.done':
-      case 'response.refusal.delta': case 'response.refusal.done':
-      case 'response.reasoning_summary_text.delta': case 'response.reasoning_summary_text.done':
-      case 'response.reasoning_text.delta': case 'response.reasoning_text.done': {
+      case 'response.output_text.delta':
+      case 'response.output_text.done':
+      case 'response.refusal.delta':
+      case 'response.refusal.done':
+      case 'response.reasoning_summary_text.delta':
+      case 'response.reasoning_summary_text.done':
+      case 'response.reasoning_text.delta':
+      case 'response.reasoning_text.done': {
         const type = event.split('.')[1].replace('reasoning_summary_text', 'summary_text')
-        part(index, position, { type, text: frame.delta ?? frame.text ?? frame.refusal }, event.endsWith('.delta'))
+        part(
+          index,
+          position,
+          { type, text: frame.delta ?? frame.text ?? frame.refusal },
+          event.endsWith('.delta'),
+        )
         break
       }
-      case 'response.content_part.done': case 'response.reasoning_summary_part.done':
+      case 'response.content_part.done':
+      case 'response.reasoning_summary_part.done':
         part(index, position, frame.part)
         break
-      case 'response.output_item.added': case 'response.output_item.done':
+      case 'response.output_item.added':
+      case 'response.output_item.done':
         item(frame.item, index)
         break
-      case 'response.function_call_arguments.delta': case 'response.function_call_arguments.done': {
+      case 'response.function_call_arguments.delta':
+      case 'response.function_call_arguments.done': {
         const tool = state.tools.get(index) ?? { type: 'function_call', id: frame.item_id }
-        tool.arguments = frame.arguments ?? (text(tool.arguments) + text(frame.delta))
+        tool.arguments = frame.arguments ?? text(tool.arguments) + text(frame.delta)
         if (frame.name) tool.name = frame.name
         state.tools.set(index, tool)
         break
       }
-      case 'response.completed': case 'response.incomplete': case 'response.failed': case 'response.cancelled':
-      case 'response': case '': {
+      case 'response.completed':
+      case 'response.incomplete':
+      case 'response.failed':
+      case 'response.cancelled':
+      case 'response':
+      case '': {
         const status = event.split('.')[1] ?? response.status
         if (state.result.streamed && !['completed', 'incomplete', 'failed', 'cancelled'].includes(status)) break
         // Terminal output is the authoritative snapshot. A compatible gateway
         // can omit some deltas, or omit output entirely after streaming it.
-        let answer = '', summary = ''
+        let answer = '',
+          summary = ''
         for (const [i, entry] of list(response.output).entries()) {
           if (entry.type === 'message') {
             for (const content of list(entry.content)) {

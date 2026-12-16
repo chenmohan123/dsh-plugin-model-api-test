@@ -1,59 +1,235 @@
-.mat .mat-prompt,.mat .mat-editor-list,.mat .mat-editor {
-  display:flex;flex-direction:column;gap:9px;min-width:0;overflow-wrap:anywhere;
+.mat .mat-prompt,
+.mat .mat-editor-list,
+.mat .mat-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.mat .mat-prompt.mat-drop {outline:2px dashed var(--accent);outline-offset:5px;border-radius:8px}
-.mat .mat-editor {gap:6px}
-.mat .mat-editor-bar,.mat .mat-photo {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
-.mat .mat-editor-gap {flex:1 1 auto}
-.mat .mat-editor-bar strong {font-size:13px}
-.mat .mat-editor-bar button[type=button] {padding:3px 7px;min-height:27px;font-size:12px;border-radius:7px;white-space:normal}
-.mat .mat-editor-mode {display:flex;padding:2px;background:var(--soft);border-radius:8px}
-.mat .mat-editor-mode button[type=button] {border-color:transparent;background:transparent;color:var(--muted);padding:1px 8px;min-height:23px}
-.mat .mat-editor-mode button[aria-pressed=true] {background:var(--raised);color:var(--fg);border-color:var(--line)}
-.mat .mat-editor-error {color:var(--bad);display:block;font-size:12px}
-.mat .mat-editor-input {position:relative;min-width:0}
-.mat .mat-editor .mat-editor-input textarea {min-height:55px;display:block;margin:0;padding:9px 11px;line-height:1.65}
-.mat .mat-code textarea,.mat pre.mat-editor-syntax,.mat pre.mat-json-text {
-  font:12.5px/1.65 var(--dsh-font-family-mono,Consolas,monospace);letter-spacing:normal;font-variant-ligatures:none;
-  word-break:normal;white-space:pre-wrap;overflow-wrap:break-word;tab-size:2;text-align:left;
+.mat .mat-prompt.mat-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: 5px;
+  border-radius: 8px;
 }
-.mat pre.mat-json-text {overflow-wrap:anywhere;user-select:text;min-width:0}
-.mat pre.mat-folded {border:1px solid var(--line);padding:10px;border-radius:8px;overflow:auto;max-height:44dvh}
+.mat .mat-editor {
+  gap: 6px;
+}
+.mat .mat-editor-bar,
+.mat .mat-photo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.mat .mat-editor-gap {
+  flex: 1 1 auto;
+}
+.mat .mat-editor-bar strong {
+  font-size: 13px;
+}
+.mat .mat-editor-bar button[type='button'] {
+  padding: 3px 7px;
+  min-height: 27px;
+  font-size: 12px;
+  border-radius: 7px;
+  white-space: normal;
+}
+.mat .mat-editor-mode {
+  display: flex;
+  padding: 2px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.mat .mat-editor-mode button[type='button'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 1px 8px;
+  min-height: 23px;
+}
+.mat .mat-editor-mode button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--fg);
+  border-color: var(--line);
+}
+.mat .mat-editor-error {
+  color: var(--bad);
+  display: block;
+  font-size: 12px;
+}
+.mat .mat-editor-input {
+  position: relative;
+  min-width: 0;
+}
+.mat .mat-editor .mat-editor-input textarea {
+  min-height: 55px;
+  display: block;
+  margin: 0;
+  padding: 9px 11px;
+  line-height: 1.65;
+}
+.mat .mat-code textarea,
+.mat pre.mat-editor-syntax,
+.mat pre.mat-json-text {
+  font: 12.5px/1.65 var(--dsh-font-family-mono, Consolas, monospace);
+  letter-spacing: normal;
+  font-variant-ligatures: none;
+  word-break: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 2;
+  text-align: left;
+}
+.mat pre.mat-json-text {
+  overflow-wrap: anywhere;
+  user-select: text;
+  min-width: 0;
+}
+.mat pre.mat-folded {
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 44dvh;
+}
 .mat pre.mat-editor-syntax {
-  position:absolute;top:1px;left:1px;overflow:hidden;pointer-events:none;padding:9px 11px;color:var(--fg);
-  border:none;box-sizing:border-box;background:transparent;user-select:none;z-index:1;
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 9px 11px;
+  color: var(--fg);
+  border: none;
+  box-sizing: border-box;
+  background: transparent;
+  user-select: none;
+  z-index: 1;
 }
-.mat .mat-editor-syntax+textarea {color:transparent;caret-color:var(--fg)}
-.mat .mat-editor-syntax+textarea::selection {background:color-mix(in srgb,var(--accent) 23%,transparent);color:transparent}
-.mat .mat-token-key {color:var(--accent)}
-.mat .mat-token-string {color:var(--good)}
-.mat .mat-token-number {color:color-mix(in srgb,var(--accent) 62%,var(--fg))}
-.mat .mat-token-literal {color:var(--dsw-alias-state-warn-primary)}
-.mat .mat-editor-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));align-items:start;gap:9px 12px}
-.mat .mat-editor-section {min-width:0;border-top:1px solid var(--line);padding-top:8px}
-.mat .mat-editor-section>summary {color:var(--fg);padding:2px 0;font-size:13px;overflow-wrap:anywhere}
-.mat .mat-editor-section>summary::marker {color:var(--muted)}
-.mat .mat-editor-section>summary>small {margin-left:6px}
-.mat .mat-editor-section[open]>summary {margin-bottom:9px}
-.mat .mat-editor-section :is(input,textarea)[aria-invalid=true] {border-color:var(--bad)}
-.mat .mat-advanced>.mat-editor-list {gap:12px}
-.mat .mat-photo {gap:8px;border-radius:9px;border:1px solid var(--line);padding:6px;font-size:12.5px}
-.mat .mat-photo .mat-thumbnail {width:47px;height:47px;padding:0;overflow:hidden;flex-shrink:0;background:var(--soft)}
-.mat .mat-thumbnail img {display:block;width:100%;height:100%;object-fit:contain}
-.mat .mat-photo .mat-editor-bar {margin-left:auto}
-.mat .mat-photo .mat-editor-bar button {min-width:28px}
+.mat .mat-editor-syntax + textarea {
+  color: transparent;
+  caret-color: var(--fg);
+}
+.mat .mat-editor-syntax + textarea::selection {
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+  color: transparent;
+}
+.mat .mat-token-key {
+  color: var(--accent);
+}
+.mat .mat-token-string {
+  color: var(--good);
+}
+.mat .mat-token-number {
+  color: color-mix(in srgb, var(--accent) 62%, var(--fg));
+}
+.mat .mat-token-literal {
+  color: var(--dsw-alias-state-warn-primary);
+}
+.mat .mat-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: start;
+  gap: 9px 12px;
+}
+.mat .mat-editor-section {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.mat .mat-editor-section > summary {
+  color: var(--fg);
+  padding: 2px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-editor-section > summary::marker {
+  color: var(--muted);
+}
+.mat .mat-editor-section > summary > small {
+  margin-left: 6px;
+}
+.mat .mat-editor-section[open] > summary {
+  margin-bottom: 9px;
+}
+.mat .mat-editor-section :is(input, textarea)[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.mat .mat-advanced > .mat-editor-list {
+  gap: 12px;
+}
+.mat .mat-photo {
+  gap: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 6px;
+  font-size: 12.5px;
+}
+.mat .mat-photo .mat-thumbnail {
+  width: 47px;
+  height: 47px;
+  padding: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--soft);
+}
+.mat .mat-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mat .mat-photo .mat-editor-bar {
+  margin-left: auto;
+}
+.mat .mat-photo .mat-editor-bar button {
+  min-width: 28px;
+}
 .mat .mat-editor-modal {
-  padding:clamp(12px,2vw,28px);margin:auto;width:95vw;height:93dvh;overflow:auto;border-radius:14px;
-  color:var(--fg);background:var(--bg);border:1px solid var(--line);font:inherit;overflow-wrap:anywhere;
+  padding: clamp(12px, 2vw, 28px);
+  margin: auto;
+  width: 95vw;
+  height: 93dvh;
+  overflow: auto;
+  border-radius: 14px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font: inherit;
+  overflow-wrap: anywhere;
 }
-.mat .mat-editor-modal[open] {display:flex;flex-direction:column;gap:12px}
-.mat .mat-editor-modal::backdrop {background:color-mix(in srgb,var(--muted) 34%,transparent)}
-.mat .mat-editor-modal>.mat-editor,.mat .mat-editor-modal .mat-editor-input,.mat .mat-editor-modal .mat-folded {
-  flex:1;min-height:0;max-height:none;
+.mat .mat-editor-modal[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.mat .mat-editor-modal .mat-editor-input textarea {height:100%;resize:none}
-.mat .mat-photo-preview {width:100%;min-height:0;object-fit:contain;flex:1}
-@media (forced-colors:active) {
-  .mat .mat-editor-syntax {display:none}
-  .mat .mat-editor-syntax+textarea {color:var(--fg)}
+.mat .mat-editor-modal::backdrop {
+  background: color-mix(in srgb, var(--muted) 34%, transparent);
+}
+.mat .mat-editor-modal > .mat-editor,
+.mat .mat-editor-modal .mat-editor-input,
+.mat .mat-editor-modal .mat-folded {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.mat .mat-editor-modal .mat-editor-input textarea {
+  height: 100%;
+  resize: none;
+}
+.mat .mat-photo-preview {
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  flex: 1;
+}
+@media (forced-colors: active) {
+  .mat .mat-editor-syntax {
+    display: none;
+  }
+  .mat .mat-editor-syntax + textarea {
+    color: var(--fg);
+  }
 }

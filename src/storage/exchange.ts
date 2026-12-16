@@ -6,13 +6,17 @@ import { connection, model, parse, template, type State } from './schema.ts'
 // The same projection filters both directions. Local-only bindings, preferences
 // and revision data are deliberately absent from the portable representation.
 const format = z.object({
-  schemaVersion: z.literal(1), connections: z.array(connection), models: z.array(model),
+  schemaVersion: z.literal(1),
+  connections: z.array(connection),
+  models: z.array(model),
   templates: z.array(template).optional(),
 })
 
 export function exportData(state: State, templates: boolean) {
   return parse(format, {
-    schemaVersion: 1, connections: state.connections, models: state.models,
+    schemaVersion: 1,
+    connections: state.connections,
+    models: state.models,
     ...(templates === true ? { templates: state.templates } : {}),
   })
 }
@@ -41,7 +45,9 @@ function merge<T extends Named>(current: T[], incoming: T[], prefix: string, con
       const id = `${prefix}-${randomUUID()}`
       if (match !== undefined || names.has(name)) {
         let suffix = 2
-        do { name = `${source.name} (${suffix++})` } while (names.has(name))
+        do {
+          name = `${source.name} (${suffix++})`
+        } while (names.has(name))
       }
       names.add(name)
       current.push({ ...source, name, id })
@@ -55,11 +61,11 @@ export function importData(state: State, { data, conflict }: Import) {
   if (!['skip', 'copy', 'overwrite'].includes(conflict)) throw new Error('请指定导入冲突处理方式。')
   const input = parse(format, data, '配置文件无效，请检查 schemaVersion、连接、模型和模板。')
   for (const group of [input.connections, input.models, input.templates ?? []]) {
-    if (new Set(group.map(row => row.id)).size !== group.length) throw new Error('配置文件包含重复 ID。')
+    if (new Set(group.map((row) => row.id)).size !== group.length) throw new Error('配置文件包含重复 ID。')
   }
-  const included = new Set(input.connections.map(c => c.id))
+  const included = new Set(input.connections.map((c) => c.id))
   const mapped = merge(state.connections, input.connections, 'conn', conflict)
-  const models = input.models.flatMap(m => {
+  const models = input.models.flatMap((m) => {
     if (!m.connectionId) return [m]
     // A skipped connection must never silently redirect an imported model to a
     // local authenticated connection, even if the original IDs happen to match.

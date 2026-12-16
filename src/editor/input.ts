@@ -20,22 +20,28 @@ export function rawStream(d: Draft, body: unknown) {
 }
 
 export function validShape(shape: Shape, value: unknown) {
-  if (shape === 'stop') return Array.isArray(value) && value.every(s => typeof s === 'string' && s.length > 0)
+  if (shape === 'stop') return Array.isArray(value) && value.every((s) => typeof s === 'string' && s.length > 0)
   if (shape === 'tools') return Array.isArray(value) && value.every(object)
   if (!object(value)) return false
   if (shape !== 'headers') return true
-  return Object.entries(value).every(([name, v]) =>
-    /^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(name) && typeof v === 'string' && !/[\r\n\0]/.test(v))
+  return Object.entries(value).every(
+    ([name, v]) => /^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(name) && typeof v === 'string' && !/[\r\n\0]/.test(v),
+  )
 }
 
-export function parameterIssue({protocol, params:p, provider, model}:Draft) {
+export function parameterIssue({ protocol, params: p, provider, model }: Draft) {
   if (provider) return
   if (p.includeUsage !== undefined && (!p.stream || protocol !== 'chat')) return 'usage'
   if (protocol === 'responses' && p.topK !== undefined) return 'topK'
   if (protocol === 'responses' && p.stop !== undefined) return 'stop'
   if (protocol === 'responses' || protocol === 'messages') {
     if (p.seed !== undefined) return 'seed'
-    if (p.presencePenalty !== undefined || p.frequencyPenalty !== undefined || p.repetitionPenalty !== undefined) return 'penalty'
+    if (
+      p.presencePenalty !== undefined ||
+      p.frequencyPenalty !== undefined ||
+      p.repetitionPenalty !== undefined
+    )
+      return 'penalty'
   }
   const effort = p.effort?.trim()
   if (p.thinking === 'on' && effort === 'none') return 'on'

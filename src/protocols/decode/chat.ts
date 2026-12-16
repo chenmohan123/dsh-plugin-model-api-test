@@ -29,16 +29,20 @@ export function chat(state: State, frame: Dict, incremental: boolean) {
   if (dash && frame.code && frame.code !== '200') throw failure(frame)
   const output = dash ? frame.output : frame
   if (!output) return
-  const choice = list(output.choices).find(c => c.index == null || c.index === 0)
+  const choice = list(output.choices).find((c) => c.index == null || c.index === 0)
   const message = choice?.delta ?? choice?.message ?? output
   const replace = dash && !incremental && !!state.result.streamed
   const content = message.content ?? choice?.text ?? output.text
   const parts = list(content)
-  const refusal = text(message.refusal) || parts.map(p => text(p.refusal)).join('')
+  const refusal = text(message.refusal) || parts.map((p) => text(p.refusal)).join('')
   if (refusal) state.result.status = 'refused'
-  state.write('reasoning', text(message.reasoning_content ?? message.reasoning)
-    || parts.map(p => text(p.reasoning_content)).join(''), replace)
-  state.write('text', text(content) || parts.map(p => text(p.text)).join('') || refusal, replace)
+  state.write(
+    'reasoning',
+    text(message.reasoning_content ?? message.reasoning) ||
+      parts.map((p) => text(p.reasoning_content)).join(''),
+    replace,
+  )
+  state.write('text', text(content) || parts.map((p) => text(p.text)).join('') || refusal, replace)
   tools(state, message, replace)
   state.finish(choice?.finish_reason ?? output.finish_reason)
   // Continue past finish_reason for trailing usage or in-band errors.

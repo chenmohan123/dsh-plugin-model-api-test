@@ -3,7 +3,11 @@ import type { Piece } from '../../shared/types.ts'
 export class DecodeError extends Error {}
 
 export type Format = 'json' | 'sse' | 'ndjson'
-export interface Frame { raw: string; data: string; event?: string }
+export interface Frame {
+  raw: string
+  data: string
+  event?: string
+}
 
 export function formatOf(response: Response): Format {
   const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
@@ -58,8 +62,11 @@ async function* chunks(response: Response) {
       const { done, value } = await reader.read()
       ended = done
       let text: string
-      try { text = decoder.decode(value, { stream: !done }) }
-      catch { throw new DecodeError('响应包含无效或不完整的 UTF-8 / Invalid or incomplete UTF-8') }
+      try {
+        text = decoder.decode(value, { stream: !done })
+      } catch {
+        throw new DecodeError('响应包含无效或不完整的 UTF-8 / Invalid or incomplete UTF-8')
+      }
       if (text) yield text
     }
   } finally {

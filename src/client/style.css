@@ -1,0 +1,599 @@
+.mat {
+  --bg: var(--dsw-alias-bg-base);
+  --raised: var(--dsw-alias-bg-layer-1);
+  --soft: var(--dsw-alias-bg-layer-2);
+  --fg: var(--dsw-alias-label-primary);
+  --muted: var(--dsw-alias-label-secondary);
+  --line: var(--dsw-alias-border-l1);
+  --accent: var(--dsw-alias-brand-primary);
+  --bad: var(--dsw-alias-state-error-primary);
+  --good: var(--dsw-alias-state-success-primary);
+  --tint: color-mix(in srgb, var(--accent) 10%, var(--raised));
+  --edge: var(--dsw-alias-border-l2);
+  color: var(--fg);
+  background: var(--bg);
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  font: 13px/1.55 var(--dsh-font-family-sans, system-ui, sans-serif);
+  container: mat / inline-size;
+  isolation: isolate;
+  padding-top: var(--dsh-frame-top-clearance, 0px);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.mat * {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+.mat [hidden] {
+  display: none !important;
+}
+.mat .mat-wrap {
+  max-width: 1620px;
+  margin: 0 auto;
+  padding: 22px clamp(14px, 2.6cqw, 42px) 26px;
+}
+.mat h1,
+.mat h2,
+.mat h3,
+.mat p,
+.mat pre,
+.mat dl,
+.mat dd,
+.mat fieldset {
+  margin: 0;
+}
+.mat h1 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin-right: 14px;
+}
+.mat h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.mat h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mat b,
+.mat strong {
+  font-weight: 600;
+}
+.mat small,
+.mat .mat-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.mat code,
+.mat pre {
+  font-family: var(--dsh-font-family-mono, Consolas, monospace);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.72;
+}
+.mat fieldset {
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.mat :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  line-height: 1.5;
+  accent-color: var(--accent);
+  min-width: 0;
+  max-width: 100%;
+}
+.mat :where(button, input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  outline: none;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--raised);
+}
+.mat :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  width: 100%;
+  display: block;
+}
+.mat textarea {
+  resize: vertical;
+}
+.mat :is(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 0.78;
+}
+.mat label {
+  font-size: 12.5px;
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mat label > :is(input:not([type='checkbox']), textarea, select, .mat-inputAction) {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.mat input[type='checkbox'] {
+  vertical-align: middle;
+  margin: 0 6px 2px 0;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.mat button,
+.mat summary,
+.mat select {
+  cursor: pointer;
+}
+.mat button {
+  padding: 6px 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.13s;
+  border-color: var(--line);
+}
+.mat button:hover:not(:disabled),
+.mat button[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--accent);
+}
+.mat button.primary {
+  background: var(--accent);
+  color: var(--dsw-alias-bg-base);
+  padding: 8px 16px;
+  border-color: transparent;
+  font-weight: 600;
+}
+.mat button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
+  color: var(--bg);
+}
+.mat button:disabled,
+.mat input:disabled,
+.mat select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mat :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mat :is(input, select, textarea):focus-visible {
+  outline-width: 1px;
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+.mat progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.mat .mat-line,
+.mat .mat-actions,
+.mat .mat-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mat .mat-line {
+  justify-content: space-between;
+}
+.mat .mat-spacer {
+  flex: 1;
+}
+.mat .mat-head {
+  gap: 12px;
+  margin-bottom: 19px;
+}
+.mat .mat-tabs {
+  gap: 3px;
+}
+.mat .mat-tabs button {
+  font-size: 12.5px;
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+  padding: 5px 10px;
+}
+.mat .mat-tabs button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.mat .mat-modes {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 3px;
+}
+.mat .mat-modes button[aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--raised);
+  border-color: var(--line);
+}
+.mat .mat-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.mat .mat-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.mat .mat-card {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-connection {
+  display: grid;
+  gap: 12px;
+}
+.mat .mat-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.3fr);
+  gap: 12px;
+  align-items: end;
+}
+.mat .mat-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mat select.mat-fit {
+  width: auto;
+  max-width: 50%;
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.mat select.mat-source {
+  width: auto;
+  max-width: 47%;
+  font-weight: 600;
+  background: var(--soft);
+  border-color: transparent;
+  padding: 6px 9px;
+}
+.mat .mat-inputAction {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.mat .mat-inputAction button {
+  flex-shrink: 0;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.mat .mat-inputAction input {
+  flex: 1;
+}
+.mat .mat-clip {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 110px;
+  overflow: hidden;
+}
+.mat .mat-clip,
+.mat .mat-clip > * {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+}
+.mat .mat-send {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 9px;
+  background: var(--bg);
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+}
+.mat .mat-send kbd {
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.85;
+  margin-left: 6px;
+}
+.mat .mat-results {
+  scroll-margin-top: 12px;
+}
+.mat .mat-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.mat .mat-feedback button {
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.mat .mat-live {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-send .mat-error {
+  max-height: 100px;
+}
+.mat .mat-results .mat-inlineStop {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  z-index: 1;
+}
+.mat .mat-results {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  position: sticky;
+  top: 16px;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  align-items: start;
+}
+.mat .mat-results.many {
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+}
+.mat .mat-blank {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(320px, 62dvh, 760px);
+}
+.mat .mat-empty {
+  margin: auto;
+  text-align: center;
+  padding: 30px 10px;
+  color: var(--muted);
+  max-width: 365px;
+}
+.mat .mat-empty h3 {
+  font-size: 16px;
+  color: var(--fg);
+  margin: 12px 0 7px;
+}
+.mat .mat-empty svg {
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 4px;
+}
+.mat .mat-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 340px;
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+}
+.mat .mat-result > .mat-tabs {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.mat .mat-output {
+  overflow: auto;
+  min-height: 105px;
+  flex: 1 1 auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.mat .mat-answer {
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.mat .mat-resultFoot {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-resultFoot .mat-actions {
+  gap: 14px;
+}
+.mat .mat-reason {
+  color: var(--muted);
+  background: var(--soft);
+  border-radius: 9px;
+  padding: 8px 11px;
+  margin-bottom: 8px;
+}
+.mat .mat-badge {
+  color: var(--accent);
+  border-radius: 20px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.mat .mat-badge.ok {
+  color: var(--good);
+}
+.mat .mat-badge.err {
+  color: var(--bad);
+}
+.mat .mat-error,
+.mat .mat-confirm {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--bad);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-radius: 10px;
+  padding: 11px 13px;
+  max-height: 220px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.mat .mat-confirm,
+.mat .mat-warn {
+  color: var(--dsw-alias-state-warn-primary);
+}
+.mat .mat-error pre,
+.mat .mat-confirm p {
+  margin: 6px 0;
+}
+.mat .mat-data {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 15px;
+  row-gap: 8px;
+  padding: 14px 0;
+  align-items: baseline;
+  font-size: 13px;
+}
+.mat .mat-data dt {
+  color: var(--muted);
+}
+.mat .mat-data dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-targets {
+  max-height: 180px;
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  padding: 5px 2px;
+}
+.mat .mat-dialog {
+  width: min(600px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  color: var(--fg);
+  background: var(--dsw-alias-bg-overlay);
+  margin: auto;
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.mat .mat-dialog::backdrop {
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+.mat .mat-modalBody {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-close {
+  background: transparent;
+  font-size: 20px;
+  padding: 0 8px;
+  border: none;
+}
+.mat .mat-item {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  flex-wrap: wrap;
+}
+.mat .mat-item button {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.mat .mat-list {
+  max-height: 52dvh;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+.mat .mat-list button {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mat .mat-summary {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+@container mat (min-width:1250px) {
+  .mat-work:has(.mat-results.many) {
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  }
+}
+@container mat (max-width:920px) {
+  .mat .mat-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mat .mat-results {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .mat .mat-result {
+    max-height: none;
+  }
+  .mat .mat-output {
+    max-height: 60dvh;
+  }
+  .mat .mat-blank {
+    min-height: 240px;
+  }
+}
+@container mat (max-width:555px) {
+  .mat .mat-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mat .mat-head {
+    gap: 8px;
+  }
+  .mat .mat-head h1 {
+    font-size: 18px;
+  }
+  .mat .mat-modes {
+    order: 3;
+    width: 100%;
+  }
+  .mat .mat-modes button {
+    flex: 1;
+    padding-inline: 5px;
+  }
+  .mat .mat-card,
+  .mat .mat-modalBody {
+    padding: 12px;
+  }
+  .mat .mat-send kbd {
+    display: none;
+  }
+  .mat .mat-connection .mat-spacer {
+    display: none;
+  }
+  .mat select.mat-source {
+    width: 100%;
+    max-width: 100%;
+  }
+}

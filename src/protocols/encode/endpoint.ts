@@ -1,14 +1,16 @@
 import type { Draft, Protocol } from '../../shared/types.ts'
 
 const operations = {
-  chat: '/chat/completions', responses: '/responses', messages: '/messages',
+  chat: '/chat/completions',
+  responses: '/responses',
+  messages: '/messages',
   text: '/services/aigc/text-generation/generation',
   multimodal: '/services/aigc/multimodal-generation/generation',
 }
 type Operation = keyof typeof operations
 
 function operation(path: string): Operation | undefined {
-  return (Object.keys(operations) as Operation[]).find(name => path.endsWith(operations[name]))
+  return (Object.keys(operations) as Operation[]).find((name) => path.endsWith(operations[name]))
 }
 
 function protocolOf(op?: Operation): Protocol | undefined {
@@ -17,7 +19,11 @@ function protocolOf(op?: Operation): Protocol | undefined {
 
 function parseUrl(value: string): URL {
   let url: URL
-  try { url = new URL(value) } catch { throw new Error('请填写完整的 HTTP(S) 地址') }
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('请填写完整的 HTTP(S) 地址')
+  }
   if (!['http:', 'https:'].includes(url.protocol) || !/^https?:\/\//i.test(value.trim())) {
     throw new Error('仅支持 HTTP(S) 地址')
   }
@@ -25,7 +31,11 @@ function parseUrl(value: string): URL {
   if (url.hash) throw new Error('请移除地址中的 # 片段')
   for (const key of url.searchParams.keys()) {
     const field = key.toLowerCase().replace(/[^a-z0-9]/g, '')
-    if (/(?:key|token|auth)$|apikey|secret|passw|signature|authorization|credential|session|conversation|previousresponse|^(sig|pwd)$/.test(field)) {
+    if (
+      /(?:key|token|auth)$|apikey|secret|passw|signature|authorization|credential|session|conversation|previousresponse|^(sig|pwd)$/.test(
+        field,
+      )
+    ) {
       throw new Error('地址中不能包含凭据或会话参数，请使用密钥或请求头设置')
     }
   }
@@ -33,8 +43,11 @@ function parseUrl(value: string): URL {
 }
 
 export function inferProtocol(value: string): Protocol | undefined {
-  try { return protocolOf(operation(parseUrl(value).pathname.replace(/\/+$/, ''))) }
-  catch { return undefined } // The address editor can be incomplete while typing.
+  try {
+    return protocolOf(operation(parseUrl(value).pathname.replace(/\/+$/, '')))
+  } catch {
+    return undefined
+  } // The address editor can be incomplete while typing.
 }
 
 function endpoint(d: Draft) {
@@ -67,7 +80,10 @@ export function generationEndpoint(d: Draft, hasImages: boolean) {
   if (d.protocol === 'dashscope') {
     const explicit = d.dashMode === 'auto' ? undefined : d.dashMode
     if (op && explicit && op !== explicit) throw new Error('请核对文本或多模态模式与完整调用地址')
-    const multimodal = hasImages || /^qwen(?:[\d.]*-(?:vl|omni)|3\.[5678]-)/i.test(d.model.trim())
+    const model = d.model.trim()
+    const textOnly = /^qwen3\.7-max(?:-2026-05-20)?$/i.test(model)
+    const multimodal =
+      hasImages || (d.visionHint ?? (!textOnly && /^qwen(?:[\d.]*-(?:vl|omni)|3\.[5678]-)/i.test(model)))
     mode = op ?? explicit ?? (multimodal ? 'multimodal' : 'text')
     if (hasImages && mode === 'text') throw new Error('含图片的请求需要 DashScope 多模态端点')
   } else {
@@ -80,7 +96,11 @@ export function generationEndpoint(d: Draft, hasImages: boolean) {
 function headers(d: Draft, generation: boolean): Record<string, string> {
   const result = new Map<string, [string, string]>()
   function set(name: string, value: string) {
-    if (!/^[!#$%&'*+.^_`|~\w-]+$/.test(name) || typeof value !== 'string' || /[^\t\x20-\x7e\x80-\xff]/.test(value)) {
+    if (
+      !/^[!#$%&'*+.^_`|~\w-]+$/.test(name) ||
+      typeof value !== 'string' ||
+      /[^\t\x20-\x7e\x80-\xff]/.test(value)
+    ) {
       throw new Error('请求头名称或值无效，请检查字符和换行')
     }
     const lower = name.toLowerCase()
