@@ -18,6 +18,10 @@ npm run pack:release
 
 `verify` checks source and test types, builds both entry points and runs offline tests. `pack:release` creates an installable ZIP and companion `.sha256` file in `release/`. The extracted plugin requires no dependency installation. For development, link the built repository directory through DSH Plugins. Rebuild and reload the plugin after changes.
 
+在 DSH 桌面开发会话中执行 `npm run check:desktop`，可进一步验证刚生成的 ZIP。脚本在临时目录中使用桌面版自带的 Cordis、存储、凭据和连接服务，测试保存、重启读取、脱敏预览、导出、清除凭据和卸载。测试使用虚拟凭据，不修改当前用户配置，也不发送外部请求。此步骤不覆盖桌面界面交互。
+
+Inside a DSH Desktop development session, run `npm run check:desktop` after packaging. This verifies the ZIP using Desktop's Cordis, storage, credential and connection services in a temporary directory. It saves a fixture, reloads it, checks the masked preview and export, clears the dummy credential, and unloads the plugin. No user profile or external service is needed. It does not exercise the desktop UI.
+
 ## 发布步骤 / Preparing a release
 
 1. 核对 MIT 署名、版本号、变更记录和已验证的 DSH 版本。用脱敏截图补充用户文档。只记录授权后实际验证过的提供商和模型。

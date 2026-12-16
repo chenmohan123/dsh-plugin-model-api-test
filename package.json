@@ -56,6 +56,7 @@
     "build": "node scripts/build.mjs",
     "format": "prettier --write src tests scripts",
     "check": "tsc --noEmit",
+    "check:desktop": "node scripts/run-desktop-check.mjs",
     "test": "npm run build && node --test --test-timeout=30000 \"tests/**/*.test.ts\"",
     "verify": "npm run check && npm test",
     "pack:release": "npm run build && node scripts/pack.mjs"
