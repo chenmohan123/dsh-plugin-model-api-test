@@ -1,4 +1,5 @@
 import type {
+  Dict,
   Draft,
   Library,
   ModelInfo,
@@ -9,10 +10,12 @@ import type {
   Protocol,
   Translate,
 } from '../shared/types.ts'
-import { privateHeader } from '../shared/credentials.ts'
+import { privateHeader, sensitive } from '../shared/credentials.ts'
 import { defaults } from '../shared/defaults.ts'
 import { maskUrl, savedDraft } from '../shared/jobs.ts'
 import { buildRequest } from '../protocols/request.ts'
+import { isObject } from '../protocols/encode/input.ts'
+import { omitDefaultTemperature } from '../protocols/encode/params.ts'
 
 export const protocols: Record<Protocol, string> = {
   chat: 'OpenAI Chat Completions',
@@ -29,6 +32,27 @@ export const labels = (t: Translate): Record<Probe, string> => ({
 })
 export const empty: Library = { revision: 0, connections: [], models: [], templates: [] }
 export type TestMode = 'quick' | 'compare' | 'batch'
+export function canFocusDefault(
+  touched: boolean,
+  active: EventTarget | null,
+  url: EventTarget,
+  modal: boolean,
+) {
+  return !touched && !modal && (!active || active === url)
+}
+export function sendShortcut(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'repeat' | 'isComposing' | 'defaultPrevented'>,
+  modal: boolean,
+) {
+  return (
+    !modal &&
+    !event.isComposing &&
+    !event.repeat &&
+    !event.defaultPrevented &&
+    (event.ctrlKey || event.metaKey) &&
+    event.key === 'Enter'
+  )
+}
 export interface Row {
   id: string
   target: string
@@ -53,7 +77,7 @@ export function edit(d: Draft, patch: Partial<Draft>): Draft {
     ...d,
     ...patch,
     ...(authChanged ? { stored: false, key: '', headers: {}, raw: undefined } : {}),
-    ...(changed('model') ? { modelId: undefined, raw: undefined } : {}),
+    ...(changed('model') ? { modelId: undefined, modelVersion: undefined, raw: undefined } : {}),
     ...(targetChanged || changed('model') ? { visionHint: patch.visionHint } : {}),
     ...(changed('url') ? { listUrl: undefined } : {}),
   }
@@ -74,6 +98,44 @@ export function validateBatch(targets: number, n: number, concurrency: number, i
 export function destination(d: Draft) {
   return d.provider ? `DSH · ${d.provider}` : maskUrl(d.url)
 }
+export function requestSummary(d: Draft, label = d.model): { label: string; address: string; params: Dict } {
+  const secrets = [
+    d.key.trim(),
+    ...Object.values(d.headers).map((v) => v.replace(/^(?:bearer|basic)\s+/i, '').trim()),
+  ].filter(Boolean)
+  const clean = (value: string) => {
+    if (value === d.user || value === d.system || /data:image\//i.test(value) || privateHeader('', value))
+      return '<REDACTED>'
+    let text = /^https?:\/\//i.test(value) ? maskUrl(value) : value
+    for (const secret of secrets) {
+      if (text === secret) return '<REDACTED>'
+      if (secret.length >= 5) text = text.replaceAll(secret, '<REDACTED>')
+    }
+    return text
+  }
+  let address: string, fields: Dict
+  if (d.provider) {
+    const { effort, temperature, maxTokens } = d.params
+    address = destination(d)
+    fields = { model: d.model, reasoningEffort: effort, maxTokens }
+    if (!omitDefaultTemperature(d)) fields.temperature = temperature
+  } else {
+    const { url, body } = buildRequest(d)
+    address = url
+    // Strip all protocol input containers before copying or serializing any image bytes.
+    const { messages, system, instructions, input, ...params } = body
+    fields = params
+  }
+  const params = JSON.parse(
+    JSON.stringify(fields, (key, value) => {
+      if (/^(messages?|system|instructions|input|prompt|content|images?|image_url|data|headers)$/i.test(key))
+        return undefined
+      if (sensitive(key)) return '<REDACTED>'
+      return typeof value === 'string' ? clean(value) : value
+    }),
+  )
+  return { label: clean(label), address: clean(address), params }
+}
 export function managed(d: Draft, info: ModelInfo): Draft {
   return {
     ...defaults(),
@@ -86,14 +148,43 @@ export function managed(d: Draft, info: ModelInfo): Draft {
     systemMode: d.systemMode,
   }
 }
-export function resolveTarget(id: string, current: Draft, lib: Library, catalog: ModelInfo[]) {
-  if (id === 'current') return current
+function sharedParams({ protocol, params: target }: Draft, shared: Params): Params {
+  if (
+    protocol === 'dashscope' &&
+    target.extra &&
+    'parameters' in target.extra &&
+    !isObject(target.extra.parameters)
+  )
+    throw Error('parameters 必须是 JSON 对象 / Expected a JSON object for parameters')
+  const params = { ...target, temperature: shared.temperature, temperatureExplicit: shared.temperatureExplicit }
+  const remove = new Set(['temperature'])
+  if (shared.maxTokens !== undefined) {
+    params.maxTokens = shared.maxTokens
+    for (const key of ['max_tokens', 'max_completion_tokens', 'max_output_tokens']) remove.add(key)
+    const custom = target.maxField?.trim()
+    if (custom && custom !== 'auto') remove.add(custom)
+  }
+  // Only traverse request parameter containers. Schema properties, tool declarations and metadata are data.
+  function clean(extra: Dict): Dict {
+    const copy = { ...extra }
+    for (const [key, value] of Object.entries(extra)) {
+      if (remove.has(key)) delete copy[key]
+      else if (/^(parameters|extra[_-]?body)$/i.test(key) && isObject(value)) copy[key] = clean(value)
+    }
+    return copy
+  }
+  if (isObject(target.extra)) params.extra = clean(target.extra)
+  return params
+}
+
+export function resolveTarget(id: string, current: Draft, lib: Library, catalog: ModelInfo[], share = false) {
+  let target = current
   if (id.startsWith('dsh:')) {
     const info = catalog.find((x) => dshId(x) === id)
     if (!info) throw Error('DSH 模型不可用 / Missing DSH model')
-    return managed(current, info)
-  }
-  return savedDraft(current, lib, id)
+    target = managed(current, info)
+  } else if (id !== 'current') target = savedDraft(current, lib, id)
+  return share ? { ...target, params: sharedParams(target, current.params) } : target
 }
 export function dshId(m: ModelInfo) {
   return `dsh:${JSON.stringify([m.provider, m.id])}`

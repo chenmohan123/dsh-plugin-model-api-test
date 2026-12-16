@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { Dict, Draft, Library, LibraryAction, ModelInfo, Template, Translate } from '../shared/types.ts'
-import { maskUrl, savedDraft } from '../shared/jobs.ts'
-import { builtins, defaults } from '../shared/defaults.ts'
+import { connectionDraft, maskUrl, savedDraft } from '../shared/jobs.ts'
+import { builtins } from '../shared/defaults.ts'
 import { configDraft, promptOnly, protocols } from './state.ts'
 import { api, download } from './api.ts'
 import { Modal } from './ui.tsx'
@@ -85,7 +85,9 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
     const snapshot: Draft = {
       ...configDraft(d, remember),
       modelId: copy ? undefined : d.modelId,
+      modelVersion: copy ? undefined : d.modelVersion,
       connectionId: separate ? undefined : d.connectionId,
+      connectionVersion: separate ? undefined : d.connectionVersion,
       stored: separate ? false : d.stored,
     }
     const modelInfo =
@@ -327,7 +329,7 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
                     </button>
                     <button
                       onClick={() => {
-                        load({ ...savedDraft(d, lib, m.id), modelId: undefined })
+                        load({ ...savedDraft(d, lib, m.id), modelId: undefined, modelVersion: undefined })
                         close()
                       }}
                     >
@@ -359,15 +361,7 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
                     <div className="mat-actions">
                       <button
                         onClick={() => {
-                          load({
-                            ...defaults(),
-                            ...c,
-                            ...promptOnly(d),
-                            images: d.images,
-                            connectionId: c.id,
-                            revision: lib.revision,
-                            stored: c.hasKey,
-                          })
+                          load(connectionDraft(d, lib, c))
                           close()
                         }}
                       >

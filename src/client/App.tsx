@@ -12,7 +12,7 @@ import { Batch, Result } from './Results.tsx'
 import { Info, Modal, RequestView } from './ui.tsx'
 import { api } from './api.ts'
 import {
-  destination,
+  canFocusDefault,
   dshId,
   edit,
   empty,
@@ -21,13 +21,17 @@ import {
   promptOnly,
   protocols,
   rawChanged,
+  requestSummary,
   resolveTarget,
+  sendShortcut,
   toggleStream,
   validateBatch,
   validatePrompt,
   type TestMode,
 } from './state.ts'
 import { useRuns, type Job, type Plan } from './useRuns.ts'
+
+type Confirmation = Plan & { targets: (Job & ReturnType<typeof requestSummary>)[] }
 
 export function App({ en }: { en: boolean }) {
   const t = React.useCallback<Translate>((zh, english) => (en ? english : zh), [en])
@@ -48,7 +52,7 @@ export function App({ en }: { en: boolean }) {
     [limit, setLimit] = React.useState(1),
     [interval, setIntervalMs] = React.useState(0),
     [override, setOverride] = React.useState(false)
-  const [plan, setPlan] = React.useState<Plan>(),
+  const [plan, setPlan] = React.useState<Confirmation>(),
     [probes, setProbes] = React.useState<Probe[]>([])
   const [key, setKey] = React.useState(0),
     [protect, protectPrompt] = React.useState(false)
@@ -58,6 +62,7 @@ export function App({ en }: { en: boolean }) {
   const inquiry = React.useRef<AbortController | null>(null),
     touched = React.useRef(false)
   const previewRequest = React.useRef<AbortController | null>(null)
+  const rootRef = React.useRef<HTMLDivElement>(null)
   const resultsRef = React.useRef<HTMLDivElement>(null)
   const [overwritten, setOverwritten] = React.useState<string[]>([])
   const [discard, setDiscard] = React.useState<{ proceed: () => void }>()
@@ -167,6 +172,8 @@ export function App({ en }: { en: boolean }) {
       if ((old.connectionId && !c) || (old.modelId && !m))
         return { ...defaults(en), ...promptOnly(old), images: old.images }
       if (
+        old.connectionVersion !== c?.recordVersion ||
+        old.modelVersion !== m?.recordVersion ||
         (c && c.url !== old.url) ||
         (m && (m.provider !== old.provider || m.connectionId !== old.connectionId || m.model !== old.model))
       )
@@ -187,7 +194,20 @@ export function App({ en }: { en: boolean }) {
         const tpl = [...builtins(en), ...snapshot.templates].find((p) => p.id === snapshot.defaultTemplate)
         const draft = tpl ? { ...defaults(en), ...promptOnly(tpl) } : defaults(en)
         if (tpl) protectPrompt(tpl.id !== 'builtin-ok')
-        set(snapshot.defaultModel ? savedDraft(draft, snapshot, snapshot.defaultModel) : draft)
+        const next = snapshot.defaultModel ? savedDraft(draft, snapshot, snapshot.defaultModel) : draft
+        // The saved connection collapses and unmounts its URL input. Move focus while it still exists.
+        const root = rootRef.current
+        if (next.modelId && root?.getClientRects().length) {
+          const { activeElement, body } = root.ownerDocument
+          const url = root.querySelector('.mat-connection .mat-fields input')
+          const modal = !!root.querySelector('dialog[open]')
+          if (
+            url &&
+            canFocusDefault(touched.current, activeElement === body ? null : activeElement, url, modal)
+          )
+            root.querySelector<HTMLTextAreaElement>('.mat-prompt textarea')?.focus({ preventScroll: true })
+        }
+        set(next)
       })
       .catch(failure)
     void api<ModelInfo[]>('catalog', {}, ctrl.signal)
@@ -276,24 +296,11 @@ export function App({ en }: { en: boolean }) {
       if (batch) validateBatch(list.length, n, limit, interval)
       const jobs: Job[] = []
       for (const target of list) {
-        const source = resolveTarget(target, d, lib, catalog)
-        const draft =
-          single || !override
-            ? source
-            : {
-                ...source,
-                params: {
-                  ...source.params,
-                  temperature: d.params.temperature,
-                  temperatureExplicit: d.params.temperatureExplicit,
-                  maxTokens: d.params.maxTokens,
-                },
-              }
+        const draft = resolveTarget(target, d, lib, catalog, !single && override)
         if (checking) {
           for (const probe of probeList!) {
             const test = makeProbe(draft, probe)
             validatePrompt(test)
-            if (!test.provider) buildRequest(test)
             jobs.push({
               draft: test,
               target: probe,
@@ -304,7 +311,7 @@ export function App({ en }: { en: boolean }) {
           }
         } else {
           validatePrompt(draft)
-          if (!draft.provider) buildRequest(draft)
+          if (single && !draft.provider) buildRequest(draft)
           const label = lib.models.find((m) => m.id === draft.modelId)?.name ?? draft.model
           jobs.push({ draft, target, label, expectOK: isDefault(draft) })
         }
@@ -316,7 +323,7 @@ export function App({ en }: { en: boolean }) {
         interval: batch ? interval : 0,
       }
       if (single && !checking) return runs.start(runPlan)
-      setPlan(runPlan)
+      setPlan({ ...runPlan, targets: jobs.map((job) => ({ ...job, ...requestSummary(job.draft, job.label) })) })
       setDialog('confirm')
     })
   }
@@ -363,19 +370,11 @@ export function App({ en }: { en: boolean }) {
   const multiple = runs.rows.length > 1 && !runs.batch
   return (
     <div
+      ref={rootRef}
       className="mat"
       onKeyDown={(event) => {
-        if (
-          !event.nativeEvent.isComposing &&
-          !dialog &&
-          !panel &&
-          !discard &&
-          !event.repeat &&
-          !event.defaultPrevented &&
-          !(event.target as Element).closest('dialog') &&
-          (event.ctrlKey || event.metaKey) &&
-          event.key === 'Enter'
-        ) {
+        const modal = !!(dialog || panel || discard || (event.target as Element).closest('dialog'))
+        if (sendShortcut(event.nativeEvent, modal) && !event.currentTarget.querySelector('dialog[open]')) {
           event.preventDefault()
           submit()
         }
@@ -804,23 +803,19 @@ export function App({ en }: { en: boolean }) {
               `${plan.jobs.length} calls may incur charges.`,
             )}
           </b>
-          {plan.jobs
-            .filter((j, i, all) => all.findIndex((x) => x.target === j.target) === i)
-            .map((j) => (
-              <div key={j.target} className="mat-stack mat-summary">
-                <b>
-                  {j.label} · {j.draft.provider ? 'DSH' : protocols[j.draft.protocol]}
-                </b>
-                <code>{destination(j.draft)}</code>
-                <small>{j.probe ? names[j.probe] : `${j.draft.images.length} ${t('张图片', 'images')}`}</small>
-                <details>
-                  <summary>{t('参数', 'Parameters')}</summary>
-                  <pre>
-                    {JSON.stringify(j.probe ? makeProbe(j.draft, j.probe).params : j.draft.params, null, 2)}
-                  </pre>
-                </details>
-              </div>
-            ))}
+          {plan.targets.map((j) => (
+            <div key={j.target} className="mat-stack mat-summary">
+              <b>
+                {j.label} · {j.draft.provider ? 'DSH' : protocols[j.draft.protocol]}
+              </b>
+              <code>{j.address}</code>
+              <small>{j.probe ? names[j.probe] : `${j.draft.images.length} ${t('张图片', 'images')}`}</small>
+              <details>
+                <summary>{t('参数', 'Parameters')}</summary>
+                <pre>{JSON.stringify(j.params, null, 2)}</pre>
+              </details>
+            </div>
+          ))}
           <div className="mat-actions">
             <button
               className="primary"

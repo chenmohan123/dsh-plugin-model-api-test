@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Connection, Draft } from '../shared/types.ts'
 import { headers, parse, privateHeader, type State, type StoredConnection } from './schema.ts'
@@ -12,6 +12,11 @@ const payload = z.object({
   headers,
 })
 export type Pending = { id: string; value: z.infer<typeof payload> }
+
+// Hash the Host's stored record, including the random binding ID on connections. Never send the ID itself.
+export function recordVersion(record: StoredConnection | State['models'][number]): string {
+  return createHash('sha256').update(JSON.stringify(record)).digest('base64url')
+}
 
 // Compare the complete user-selected target, including the separate list endpoint.
 function target(c: Connection): string {
@@ -50,11 +55,13 @@ export function bind(
 
 export async function resolve(credentials: any, state: State, draft: Draft): Promise<Draft> {
   if (!draft.modelId && !draft.connectionId) return draft
-  if (draft.revision !== state.revision) throw new Error(stale)
+  const legacy = draft.modelVersion === undefined && draft.connectionVersion === undefined
+  if (legacy && draft.revision !== state.revision) throw new Error(stale)
   if (draft.modelId) {
     const saved = state.models.find((item) => item.id === draft.modelId)
     if (
       !saved ||
+      (!legacy && draft.modelVersion !== recordVersion(saved)) ||
       saved.model !== draft.model ||
       saved.provider !== draft.provider ||
       saved.connectionId !== draft.connectionId
@@ -64,7 +71,7 @@ export async function resolve(credentials: any, state: State, draft: Draft): Pro
   }
   if (!draft.connectionId) return draft
   const c = state.connections.find((item) => item.id === draft.connectionId)
-  if (!c || draft.provider) throw new Error(stale)
+  if (!c || draft.provider || (!legacy && draft.connectionVersion !== recordVersion(c))) throw new Error(stale)
   if (draft.stored !== true) return draft
   if (!c.binding || target(c) !== target(draft)) throw new Error(unavailable)
   if (draft.key) return draft

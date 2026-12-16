@@ -112,22 +112,32 @@ async function checkBoot(phase) {
         key: '',
         stored: true,
         modelId: model.id,
+        modelVersion: model.recordVersion,
         connectionId: model.connectionId,
+        connectionVersion: library.connections[0].recordVersion,
         revision: library.revision,
       }
+      const withTemplate = await read('library', {
+        op: 'template',
+        revision: library.revision,
+        template: { id: '', name: 'Sample', system: '', user: 'demo', systemMode: 'text', userMode: 'text' },
+      })
+      // A queued run remains valid if the only edit was to an unrelated template.
       const preview = await read('preview', { draft: selected })
       assert.equal(preview.headers.Authorization, 'Bearer <API_KEY>')
       const exported = await read('export')
       assert.ok(!JSON.stringify(exported).includes(draft.user))
+      assert.equal(exported.templates, undefined)
       const updated = await read('library', {
         op: 'save',
-        revision: library.revision,
-        draft: selected,
+        revision: withTemplate.revision,
+        draft: { ...selected, revision: withTemplate.revision },
         name: 'Demo',
         clearKey: true,
       })
       assert.equal(updated.connections[0].hasKey, false)
       assert.equal((await ctx.credentials.listRecords()).length, 0)
+      assert.equal((await post('preview', { draft: selected })).status, 400)
     }
     await fiber.dispose()
     assert.equal((await post('library')).status, 404)

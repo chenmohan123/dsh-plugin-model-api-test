@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaults } from '../src/shared/defaults.ts'
+import { savedDraft } from '../src/shared/jobs.ts'
 import type { Draft, Library, Store, Template } from '../src/shared/types.ts'
 import { openStore } from '../src/storage/index.ts'
 
@@ -203,6 +204,92 @@ test('a second model shares the connection and preserves its key until a target 
   assert.equal(f.records.size, 0)
   assert.equal((await store.resolve(selected(edited, 1))).key, '')
   await assert.rejects(store.resolve({ ...selected(edited), stored: true }))
+})
+
+test('a saved job survives unrelated template edits, while old clients and writes still check the library revision', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const lib = await first(store)
+  const draft = savedDraft(defaults(), lib, lib.models[0].id)
+  const next = await store.act({ op: 'template', revision: lib.revision, template })
+  assert.equal((await store.resolve(draft)).key, 'demo-secret')
+  await assert.rejects(store.resolve(selected(lib)), /配置已更改/)
+  await assert.rejects(store.act({ op: 'save', revision: next.revision, name: 'Old', draft }), /配置已更改/)
+  await assert.rejects(store.act({ op: 'defaults', revision: lib.revision }), /配置已更改/)
+  assert.doesNotMatch(JSON.stringify([lib, draft]), /binding|cred-|demo-secret/)
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  assert.equal((await reopened.resolve(draft)).key, 'demo-secret')
+})
+
+test('editing one model leaves another on the same connection runnable and invalidates only the edited job', async () => {
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store)
+  const small = savedDraft(defaults(), lib, lib.models[0].id)
+  const shared = await store.act({
+    op: 'save',
+    revision: lib.revision,
+    name: 'Large',
+    draft: { ...small, modelId: undefined, model: 'large' },
+  })
+  const large = savedDraft(defaults(), shared, shared.models[1].id)
+  const changed = await store.act({
+    op: 'save',
+    revision: shared.revision,
+    name: 'Large',
+    draft: { ...large, params: { ...large.params, maxTokens: 64 } },
+  })
+  assert.equal((await store.resolve(small)).key, 'demo-secret')
+  await assert.rejects(store.resolve(large), /配置已更改/)
+  await assert.rejects(store.resolve({ ...large, revision: changed.revision }), /配置已更改/)
+  assert.equal((await store.resolve(savedDraft(defaults(), changed, large.modelId!))).params.maxTokens, 64)
+})
+
+test('connection-only drafts survive model edits, then reject changed connections and credential rotations', async () => {
+  const { connectionDraft } = await import('../src/shared/jobs.ts')
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store)
+  const model = savedDraft(defaults(), lib, lib.models[0].id)
+  const connection = connectionDraft(defaults(), lib, lib.connections[0])
+  const edited = await store.act({ op: 'save', revision: lib.revision, name: 'Updated', draft: model })
+  assert.equal((await store.resolve(connection)).key, 'demo-secret')
+  const job = savedDraft(defaults(), edited, model.modelId!)
+  const rotated = await store.act({
+    op: 'save',
+    revision: edited.revision,
+    name: 'Updated',
+    draft: { ...job, key: 'new-secret' },
+    remember: true,
+  })
+  await assert.rejects(store.resolve(connection), /配置已更改/)
+  await assert.rejects(store.resolve(job), /配置已更改/)
+  const newJob = savedDraft(defaults(), rotated, model.modelId!)
+  assert.equal((await store.resolve(newJob)).key, 'new-secret')
+  const newConnection = connectionDraft(defaults(), rotated, rotated.connections[0])
+  const changed = await store.act({
+    op: 'save',
+    revision: rotated.revision,
+    name: 'Updated',
+    draft: { ...newJob, timeout: 30 },
+  })
+  await assert.rejects(store.resolve(newJob), /配置已更改/)
+  await assert.rejects(store.resolve({ ...newConnection, revision: changed.revision }), /配置已更改/)
+  assert.doesNotMatch(JSON.stringify(await store.exportData(false)), /recordVersion|binding|cred-|new-secret/)
+})
+
+test('saved DSH jobs survive preference changes and stop on model edits', async () => {
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store, direct({ provider: 'managed', url: '' }))
+  const draft = savedDraft(defaults(), lib, lib.models[0].id)
+  const pinned = await store.act({ op: 'defaults', revision: lib.revision, model: draft.modelId })
+  assert.deepEqual(await store.resolve(draft), draft)
+  const changed = await store.act({
+    op: 'save',
+    revision: pinned.revision,
+    name: 'Small',
+    draft: { ...draft, revision: pinned.revision, params: { ...draft.params, maxTokens: 24 } },
+  })
+  await assert.rejects(store.resolve({ ...draft, revision: changed.revision }), /配置已更改/)
 })
 
 test('DSH models save only provider data, and missing references never create new records', async () => {

@@ -60,6 +60,8 @@ export interface Draft extends Connection, Prompt {
   connectionId?: string
   modelId?: string // saved model record
   revision?: number // library snapshot version
+  connectionVersion?: string
+  modelVersion?: string
   stored?: boolean // explicitly use saved credentials
   visionHint?: boolean // from the selected model's advertised input types
 }
@@ -124,9 +126,11 @@ export interface SavedConnection extends Connection {
   id: string
   name: string
   hasKey: boolean
+  recordVersion?: string
 }
 export interface SavedModel {
   id: string
+  recordVersion?: string
   name: string
   model: string
   connectionId?: string

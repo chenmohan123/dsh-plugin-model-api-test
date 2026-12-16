@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { builtins } from '../shared/defaults.ts'
 import type { Library, LibraryAction, Store } from '../shared/types.ts'
-import { bind, commit, resolve, stale, type Pending } from './credentials.ts'
+import { bind, commit, recordVersion, resolve, stale, type Pending } from './credentials.ts'
 import { exportData, importData } from './exchange.ts'
 import { connection, model, parse, stateSchema, template, type State } from './schema.ts'
 
 function snapshot({ retired, ...state }: State): Library {
-  const connections = state.connections.map(({ binding, ...c }) => ({ ...c, hasKey: !!binding }))
-  return structuredClone({ ...state, connections })
+  const connections = state.connections.map((record) => {
+    const { binding, ...c } = record
+    return { ...c, hasKey: !!binding, recordVersion: recordVersion(record) }
+  })
+  const models = state.models.map((m) => ({ ...m, recordVersion: recordVersion(m) }))
+  return structuredClone({ ...state, connections, models })
 }
 
 function upsert<T extends { id: string }>(list: T[], next: T) {

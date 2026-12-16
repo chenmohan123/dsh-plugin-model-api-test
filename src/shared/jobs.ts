@@ -1,29 +1,38 @@
 import { defaults } from './defaults.ts'
-import type { Draft, Library, Outcome, Piece, WireRequest } from './types.ts'
+import type { Draft, Library, Outcome, Piece, SavedConnection, WireRequest } from './types.ts'
+
+export function connectionDraft(current: Draft, lib: Library, connection?: SavedConnection): Draft {
+  const { user, system, userMode, systemMode, images } = current
+  const { id, name, hasKey, recordVersion, ...settings }: Partial<SavedConnection> = connection ?? {}
+  return {
+    ...defaults(),
+    ...settings,
+    key: '',
+    connectionId: id,
+    connectionVersion: recordVersion,
+    revision: lib.revision,
+    stored: !!hasKey,
+    user,
+    system,
+    userMode,
+    systemMode,
+    images,
+  }
+}
 
 export function savedDraft(current: Draft, lib: Library, id: string): Draft {
   const model = lib.models.find((m) => m.id === id)
   if (!model) throw new Error('模型已删除 / Model removed')
   const connection = lib.connections.find((c) => c.id === model.connectionId)
   if (!connection && !model.provider) throw new Error('连接已删除 / Connection removed')
-  const { user, system, userMode, systemMode, images } = current
   return {
-    ...defaults(),
-    ...connection,
+    ...connectionDraft(current, lib, connection),
     model: model.model,
     params: { ...model.params },
     provider: model.provider,
-    connectionId: model.connectionId,
     modelId: id,
-    revision: lib.revision,
-    stored: !!connection?.hasKey,
+    modelVersion: model.recordVersion,
     visionHint: model.info?.vision,
-    key: '',
-    user,
-    system,
-    userMode,
-    systemMode,
-    images,
   }
 }
 
