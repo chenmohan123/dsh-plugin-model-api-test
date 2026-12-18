@@ -5,7 +5,7 @@ import { builtins } from '../shared/defaults.ts'
 import { promptOnly, protocols } from './state.ts'
 import { SaveModel } from './SaveModel.tsx'
 import { saveAddress } from './save.ts'
-import { connectionLabel, displayName, sourceLabel } from './sources.ts'
+import { connectionLabel, displayName, modelTitle, sourceLabel } from './sources.ts'
 import { api, download } from './api.ts'
 import { Modal } from './ui.tsx'
 
@@ -148,9 +148,11 @@ function LibraryManager({ t, en, panel, close, lib, d, refresh, load, template }
               return (
                 <div className="mat-item mat-entry" key={m.id}>
                   <div className="mat-entryInfo">
-                    <strong>{displayName(m.name)}</strong>
+                    <strong>{modelTitle(m, lib)}</strong>
                     <small className="mat-origin">{sourceLabel(m, lib)}</small>
-                    {m.model !== m.name && <small>{displayName(m.model)}</small>}
+                    {m.model !== m.name && modelTitle(m, lib) === displayName(m.name) && (
+                      <small>{displayName(m.model)}</small>
+                    )}
                     {m.note && <small>{m.note}</small>}
                   </div>
                   <div className="mat-actions">
@@ -202,7 +204,7 @@ function LibraryManager({ t, en, panel, close, lib, d, refresh, load, template }
                         <summary>{t(`关联 ${used} 个模型`, `Linked models (${used})`)}</summary>
                         <div className="mat-chips">
                           {linked.map((m) => (
-                            <span key={m.id}>{displayName(m.name)}</span>
+                            <span key={m.id}>{modelTitle(m, lib)}</span>
                           ))}
                         </div>
                       </details>

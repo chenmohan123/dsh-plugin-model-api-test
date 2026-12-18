@@ -11,7 +11,7 @@ import type {
   Translate,
 } from '../shared/types.ts'
 import { configDraft, protocols } from './state.ts'
-import { displayName } from './sources.ts'
+import { displayName, modelTitle } from './sources.ts'
 
 export type SaveAction = Extract<LibraryAction, { op: 'save' }>
 export interface SaveFields {
@@ -113,27 +113,14 @@ export function hasEnteredCredentials(d: Draft) {
 export function saveAddress(value: string, d?: Draft) {
   const stored = savedUrl(value)
   if (!stored) return ''
-  const url = new URL(maskUrl(stored))
-  for (const key of [...url.searchParams.keys()]) url.searchParams.set(key, 'REDACTED')
   const secrets = d
     ? [
         d.key.trim(),
         ...Object.values(d.headers).map((v) => v.replace(/^(?:bearer|basic)\s+/i, '').trim()),
       ].filter(Boolean)
     : []
-  url.pathname = url.pathname
-    .split('/')
-    .map((part) => {
-      try {
-        const text = decodeURIComponent(part)
-        if (privateHeader('', text) || secrets.some((s) => text === s || (s.length >= 5 && text.includes(s))))
-          return 'REDACTED'
-        return part
-      } catch {
-        return 'REDACTED'
-      }
-    })
-    .join('/')
+  const url = new URL(maskUrl(stored, secrets))
+  for (const key of [...url.searchParams.keys()]) url.searchParams.set(key, 'REDACTED')
   return url.href
 }
 
@@ -199,7 +186,7 @@ export function prepareSave(
   const others = previous
     ? lib.models
         .filter((m) => m.connectionId === previous.id && m.id !== draft.modelId)
-        .map(({ id, name }) => ({ id, name }))
+        .map((m) => ({ id: m.id, name: modelTitle(m, lib) }))
     : []
   return {
     action,

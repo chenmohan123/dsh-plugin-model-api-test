@@ -191,7 +191,7 @@ export function ModelPicker({ t, lib, catalog, selected, model, pick }: Props) {
                 >
                   <div>
                     <strong>{item.name}</strong>
-                    {item.model && (
+                    {(item.source || item.model) && (
                       <small>
                         {[item.source, item.model !== item.name && item.model].filter(Boolean).join(' · ')}
                       </small>

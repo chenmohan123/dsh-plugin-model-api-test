@@ -1,4 +1,5 @@
 import { defaults } from './defaults.ts'
+import { containsCredential, sensitive } from './credentials.ts'
 import type { Draft, Library, Outcome, Piece, SavedConnection, WireRequest } from './types.ts'
 
 export function connectionDraft(current: Draft, lib: Library, connection?: SavedConnection): Draft {
@@ -100,12 +101,32 @@ export function appendPiece<T extends { text: string; reasoning: string; events:
 const privateField =
   /(?:api[_-]?key|authorization|secret|password|cookie|token$|^key$|signature|credential|private[_-]?key)/i
 const knownHeader = /^(?:content-type|accept|anthropic-version|x-dashscope-sse|user-agent)$/i
-export function maskUrl(value: string) {
+export function maskUrl(value: string, secrets: string[] = []) {
   try {
     const url = new URL(value)
     url.username = ''
     url.password = ''
     url.hash = ''
+    let hideNext = false
+    url.pathname = url.pathname
+      .split('/')
+      .map((part) => {
+        if (!part) return part
+        let text: string
+        try {
+          text = decodeURIComponent(part)
+        } catch {
+          return 'REDACTED'
+        }
+        const hidden =
+          hideNext ||
+          containsCredential(text) ||
+          secrets.some((s) => text === s || (s.length >= 5 && text.includes(s)))
+        // A redacted value can itself end in "secret". Only a field name masks the following segment.
+        hideNext = !hidden && /^[\w-]+$/.test(text) && sensitive(text)
+        return hidden ? 'REDACTED' : part
+      })
+      .join('/')
     for (const key of [...url.searchParams.keys()])
       if (!/^api-version$/i.test(key)) url.searchParams.set(key, 'REDACTED')
     return url.toString()
@@ -137,7 +158,7 @@ export function redact(request: WireRequest): WireRequest {
           : v,
     ),
   )
-  return { url: maskUrl(request.url), headers, body }
+  return { url: maskUrl(request.url, secrets), headers, body }
 }
 export function curl(request: WireRequest) {
   const { url, headers, body } = redact(request)

@@ -4,7 +4,7 @@ import { savedDraft } from '../shared/jobs.ts'
 import { api } from './api.ts'
 import { Modal } from './ui.tsx'
 import { protocols } from './state.ts'
-import { connectionLabel, displayName } from './sources.ts'
+import { connectionLabel, displayName, modelTitle } from './sources.ts'
 import { changeRows, hasEnteredCredentials, prepareSave, saveAddress, type SaveFields } from './save.ts'
 
 interface Props {
@@ -182,7 +182,7 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
           </b>
           <div className="mat-chips">
             {impact.others.map((m) => (
-              <span key={m.id}>{displayName(m.name)}</span>
+              <span key={m.id}>{m.name}</span>
             ))}
           </div>
         </div>
@@ -206,7 +206,9 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
               </h3>
               <p>
                 {newModel ? t('新增模型', 'New model') : t('更新模型', 'Update model')} ·{' '}
-                {displayName(editName)}
+                {existing && !copy && editName === existing.name
+                  ? modelTitle(existing, lib)
+                  : displayName(editName)}
               </p>
             </div>
             {summary}
@@ -314,7 +316,7 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
                     </summary>
                     <div className="mat-chips">
                       {linked.map((m) => (
-                        <span key={m.id}>{displayName(m.name)}</span>
+                        <span key={m.id}>{modelTitle(m, lib)}</span>
                       ))}
                     </div>
                     <small>

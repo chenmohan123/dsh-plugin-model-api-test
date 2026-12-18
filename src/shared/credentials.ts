@@ -17,3 +17,10 @@ export function privateHeader(name: string, value: string, key = '') {
     (!!key && value.includes(key))
   )
 }
+
+// For display only. A pasted alias or a single URL path segment can contain key=value data.
+export function containsCredential(text: string) {
+  if (/\bsk-[\w-]{8,}|\b(?:bearer|basic)\s+\S/i.test(text)) return true
+  for (const [, key] of text.matchAll(/(?<![\w-])([\w-]+)\s*[:=]/g)) if (sensitive(key)) return true
+  return false
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaults } from '../src/shared/defaults.ts'
-import { savedDraft } from '../src/shared/jobs.ts'
+import { maskUrl, savedDraft } from '../src/shared/jobs.ts'
 import type { Library, SavedConnection } from '../src/shared/types.ts'
 import { edit } from '../src/client/state.ts'
 import { changeRows, prepareSave, saveAddress } from '../src/client/save.ts'
@@ -85,6 +85,24 @@ test('the save view shows the endpoint but hides query values and credentials re
   assert.equal(saveAddress('https://name:pass@demo.test', draft), '')
 })
 
+test('address summaries hide recognizable credentials in path segments without a draft', () => {
+  for (const part of [
+    'token=sk-1234567890',
+    'api_key%3Dprivate',
+    'prefix;token=private',
+    'token/private',
+    'x-sk-1234567890',
+    'auth%3Aprivate',
+  ]) {
+    const raw = `https://demo.test/gateway/${part}/v1`
+    for (const label of [saveAddress(raw), maskUrl(raw)]) {
+      assert.doesNotMatch(label, /private|1234567890/)
+      assert.match(label, /^https:\/\/demo\.test\/gateway\/.*REDACTED.*\/v1$/)
+    }
+  }
+  assert.equal(saveAddress('https://demo.test/gateway/v1/models'), 'https://demo.test/gateway/v1/models')
+})
+
 test('a connection rename separately identifies the existing models with this connection ID', () => {
   const { lib, d, fields } = example()
   const { action, impact } = prepareSave(lib, d, { ...fields, connectionName: ' Studio ' })
@@ -97,6 +115,13 @@ test('a connection rename separately identifies the existing models with this co
   assert.equal(impact.credential, 'keep')
   assert.equal(action.connectionName, 'Studio')
   assert.equal(action.draft.url, 'https://office.test/v1')
+})
+
+test('the confirmation names the other model ID if it shares the current alias and connection', () => {
+  const { lib, d, fields } = example()
+  lib.models[1].name = 'Alpha'
+  const { impact } = prepareSave(lib, { ...d, timeout: 15 }, fields)
+  assert.deepEqual(impact.others, [{ id: 'b', name: 'Alpha · beta' }])
 })
 
 test('changing the destination reports removed headers and credentials without disclosing their values', () => {

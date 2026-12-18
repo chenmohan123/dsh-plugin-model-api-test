@@ -45,6 +45,21 @@ test('source and model labels resolve the saved connection, a managed route or a
   assert.equal(modelLabel(missing, lib), '演示模型')
 })
 
+test('saved presets with the same name and source stay distinct in comparisons, results and the picker', () => {
+  const models = [saved, { ...saved, id: 'm2', model: 'other' }, { ...saved, id: 'm3' }]
+  const shared = { ...lib, models }
+  assert.deepEqual(
+    models.map((m) => modelLabel(m, shared)),
+    ['演示模型 · demo-v2 #1 · 开发环境', '演示模型 · other · 开发环境', '演示模型 · demo-v2 #2 · 开发环境'],
+  )
+  const rows = pickerOptions(shared, [], (zh) => zh).filter((item) => item.group === 'saved')
+  assert.equal(new Set(rows.map((r) => r.name)).size, 3)
+  assert.equal(filterOptions(rows, 'other 开发环境')[0].id, 'm2')
+  const routes = models.map((m) => ({ ...m, connectionId: undefined, provider: 'cloud' }))
+  const managed = { ...lib, models: routes }
+  assert.equal(modelLabel(routes[1], managed), '演示模型 · other · DSH · cloud')
+})
+
 test('duplicate connection names use only the HTTP host and number identical hosts consistently', () => {
   const connections = [
     connection,

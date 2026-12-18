@@ -1,13 +1,11 @@
-import { sensitive } from '../shared/credentials.ts'
+import { containsCredential } from '../shared/credentials.ts'
 import type { Draft, Library, ModelInfo, SavedConnection, SavedModel, Translate } from '../shared/types.ts'
 import { dshId } from './state.ts'
-
-const credential = /\bsk-[\w-]{8,}|\b(?:bearer|basic)\s+\S/i
 
 function host(url: string) {
   try {
     const { protocol, host } = new URL(url)
-    return /^https?:$/.test(protocol) && !credential.test(host) ? host : ''
+    return /^https?:$/.test(protocol) && !containsCredential(host) ? host : ''
   } catch {
     return ''
   }
@@ -17,8 +15,7 @@ function host(url: string) {
 export function displayName(value: string): string {
   const text = value.trim()
   if (/^https?:\/\//i.test(text)) return host(text) || '•••'
-  if (/\/\/|\?/.test(text) || credential.test(text)) return '•••'
-  for (const [, key] of text.matchAll(/(?<![\w-])([\w-]+)\s*[:=]/g)) if (sensitive(key)) return '•••'
+  if (/\/\/|\?/.test(text) || containsCredential(text)) return '•••'
   return text
 }
 
@@ -70,8 +67,41 @@ export function sourceLabel(m: SavedModel, lib: Library): string {
   return m.connectionId ? (connectionLabels(lib).get(m.connectionId) ?? '') : ''
 }
 
+// Only expand ambiguous names. Keep the same numbers when filtering the list or reviewing a subset.
+const titles = new WeakMap<SavedModel[], Map<SavedModel, string>>()
+export function modelTitle(m: SavedModel, lib: Library): string {
+  let labels = titles.get(lib.models)
+  if (!labels) {
+    labels = new Map()
+    const groups = new Map<string, SavedModel[]>()
+    for (const model of lib.models) {
+      const key = JSON.stringify([model.connectionId, model.provider, displayName(model.name)])
+      const group = groups.get(key)
+      if (group) group.push(model)
+      else groups.set(key, [model])
+    }
+    for (const group of groups.values()) {
+      if (group.length === 1) continue
+      const byModel = new Map<string, SavedModel[]>()
+      for (const model of group) {
+        const id = displayName(model.model)
+        const same = byModel.get(id)
+        if (same) same.push(model)
+        else byModel.set(id, [model])
+      }
+      for (const [id, models] of byModel) {
+        const name = displayName(models[0].name)
+        const title = id === name ? name : `${name} · ${id}`
+        models.forEach((model, i) => labels!.set(model, models.length === 1 ? title : `${title} #${i + 1}`))
+      }
+    }
+    titles.set(lib.models, labels)
+  }
+  return labels.get(m) ?? displayName(m.name)
+}
+
 export function modelLabel(m: SavedModel, lib: Library): string {
-  return [displayName(m.name), sourceLabel(m, lib)].filter(Boolean).join(' · ')
+  return [modelTitle(m, lib), sourceLabel(m, lib)].filter(Boolean).join(' · ')
 }
 
 export function currentSource(d: Draft, lib: Library) {
@@ -100,8 +130,8 @@ export function pickerOptions(lib: Library, catalog: ModelInfo[], t: Translate):
       (m): Option => ({
         id: m.id,
         group: 'saved',
-        name: displayName(m.name),
-        model: displayName(m.model),
+        name: modelTitle(m, lib),
+        model: modelTitle(m, lib) === displayName(m.name) ? displayName(m.model) : '',
         source: sourceLabel(m, lib),
       }),
     ),
