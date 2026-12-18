@@ -161,6 +161,7 @@ export type LibraryAction = { revision: number } & (
       info?: ModelInfo
       remember?: boolean
       clearKey?: boolean
+      confirmShared?: boolean
     }
   | { op: 'template'; template: Template } // empty id for new
   | { op: 'delete'; kind: 'connections' | 'models' | 'templates'; id: string }

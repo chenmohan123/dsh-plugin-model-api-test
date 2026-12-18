@@ -8,6 +8,7 @@ import { buildRequest } from '../protocols/request.ts'
 import { Advanced, PromptEditor } from '../editor/index.tsx'
 import { ConnectionBar } from './Connection.tsx'
 import { LibraryDialog, type LibraryPanel } from './Library.tsx'
+import { currentSource, displayName, modelLabel } from './sources.ts'
 import { Batch, Result } from './Results.tsx'
 import { Info, Modal, RequestView } from './ui.tsx'
 import { api } from './api.ts'
@@ -312,7 +313,10 @@ export function App({ en }: { en: boolean }) {
         } else {
           validatePrompt(draft)
           if (single && !draft.provider) buildRequest(draft)
-          const label = lib.models.find((m) => m.id === draft.modelId)?.name ?? draft.model
+          const saved = lib.models.find((m) => m.id === draft.modelId)
+          const label = saved
+            ? modelLabel(saved, lib)
+            : [displayName(draft.model), currentSource(draft, lib).source].filter(Boolean).join(' · ')
           jobs.push({ draft, target, label, expectOK: isDefault(draft) })
         }
       }
@@ -351,11 +355,14 @@ export function App({ en }: { en: boolean }) {
       change({ raw: JSON.stringify(buildRequest(d).body, null, 2) })
     })
   const found = models.filter((m) => `${m.id} ${m.name ?? ''}`.toLowerCase().includes(query.toLowerCase()))
-  const targetsList = [
-    ['current', t('当前表单', 'Current form')],
-    ...lib.models.map((m) => [m.id, m.name]),
-    ...catalog.map((m) => [dshId(m), `${m.provider} · ${m.id}`]),
-  ]
+  const targetsList = React.useMemo(
+    () => [
+      ['current', t('当前表单', 'Current form')],
+      ...lib.models.map((m) => [m.id, modelLabel(m, lib)]),
+      ...catalog.map((m) => [dshId(m), `${displayName(m.id)} · DSH · ${displayName(m.provider ?? '')}`]),
+    ],
+    [lib, catalog, t],
+  )
   const editor = { d, t, change, invalid }
   const alerts = (
     <>

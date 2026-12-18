@@ -8,13 +8,16 @@ export function Modal({
   children,
   close,
   t,
+  busy = false,
 }: {
   title: string
   children: React.ReactNode
   close: () => void
   t: Translate
+  busy?: boolean
 }) {
   const ref = React.useRef<HTMLDialogElement>(null)
+  const heading = React.useId()
   React.useEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -24,18 +27,20 @@ export function Modal({
     <dialog
       ref={ref}
       className="mat-dialog"
+      aria-labelledby={heading}
+      aria-busy={busy}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        if (!busy) close()
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (!busy && e.target === ref.current) close()
       }}
     >
       <div className="mat-modalBody">
         <div className="mat-line">
-          <h2>{title}</h2>
-          <button className="mat-close" aria-label={t('关闭', 'Close')} onClick={close}>
+          <h2 id={heading}>{title}</h2>
+          <button className="mat-close" disabled={busy} aria-label={t('关闭', 'Close')} onClick={close}>
             ×
           </button>
         </div>

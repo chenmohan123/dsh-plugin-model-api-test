@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { Connection, Draft } from '../shared/types.ts'
+import { connectionSettings, connectionTarget as target } from '../shared/connection.ts'
+import type { Draft } from '../shared/types.ts'
 import { headers, parse, privateHeader, type State, type StoredConnection } from './schema.ts'
 
 export const stale = '配置已更改或不存在，请刷新后重新选择。'
@@ -13,22 +14,10 @@ const payload = z.object({
 })
 export type Pending = { id: string; value: z.infer<typeof payload> }
 
-// Hash the Host's stored record, including the random binding ID on connections. Never send the ID itself.
+// A connection alias can change without invalidating queued runs. Rotating credentials must invalidate them.
 export function recordVersion(record: StoredConnection | State['models'][number]): string {
-  return createHash('sha256').update(JSON.stringify(record)).digest('base64url')
-}
-
-// Compare the complete user-selected target, including the separate list endpoint.
-function target(c: Connection): string {
-  return JSON.stringify([
-    c.protocol,
-    c.url,
-    c.listUrl || '',
-    c.auth ?? 'auto',
-    c.exact ?? false,
-    c.version ?? '',
-    c.dashMode ?? 'auto',
-  ])
+  const value = 'protocol' in record ? [record.id, connectionSettings(record), record.binding] : record
+  return createHash('sha256').update(JSON.stringify(value)).digest('base64url')
 }
 
 export function bind(

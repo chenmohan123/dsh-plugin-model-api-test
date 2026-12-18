@@ -305,7 +305,10 @@ function Form({ editor }: { editor: AdvancedProps }) {
           true,
           !managed && messages ? '1024' : undefined,
         )}
-        {number('timeout', t('超时（秒）', 'Timeout (s)'))}
+        {number(
+          'timeout',
+          d.connectionId ? t('连接超时（秒）', 'Connection timeout (s)') : t('超时（秒）', 'Timeout (s)'),
+        )}
         {managed ? (
           !!efforts?.length && (
             <label>

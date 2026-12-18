@@ -33,6 +33,16 @@ function save(state: State, action: Extract<LibraryAction, { op: 'save' }>): Pen
     const name = action.connectionName?.trim() || previous?.name || URL.parse(d.url)?.host
     const next = parse(connection, { ...d, id: connectionId, name })
     pending = bind(previous, next, d, action.remember === true, action.clearKey === true)
+    if (
+      previous &&
+      action.confirmShared !== true &&
+      state.models.some((m) => m.connectionId === previous.id && m.id !== oldModel?.id) &&
+      recordVersion(previous) !== recordVersion(next)
+    ) {
+      throw new Error(
+        '请先确认共享连接的变更，或新建独立连接。 / Confirm shared changes or use a separate connection.',
+      )
+    }
     upsert(state.connections, next)
   }
   upsert(

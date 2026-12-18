@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { sensitive, privateHeader } from '../shared/credentials.ts'
+import { savedUrl } from '../shared/connection.ts'
 export { privateHeader } from '../shared/credentials.ts'
 
 const text = z.string().trim().min(1)
@@ -9,16 +10,10 @@ const optionalBoolean = z.boolean().optional()
 const optionalString = z.string().optional()
 
 const url = text.transform((value, ctx) => {
-  const parsed = URL.parse(value)
-  if (!parsed || !/^https?:\/\//i.test(value) || parsed.username || parsed.password) {
-    ctx.addIssue({ code: 'custom', message: 'Invalid endpoint' })
-    return z.NEVER
-  }
-  parsed.hash = ''
-  const keys = [...parsed.searchParams.keys()].filter(sensitive)
-  if (!keys.length) return value.split('#')[0]
-  for (const key of keys) parsed.searchParams.delete(key)
-  return parsed.href
+  const url = savedUrl(value)
+  if (url) return url
+  ctx.addIssue({ code: 'custom', message: 'Invalid endpoint' })
+  return z.NEVER
 })
 
 export const headers = z.record(

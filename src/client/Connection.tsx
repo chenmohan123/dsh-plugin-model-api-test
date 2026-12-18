@@ -1,8 +1,10 @@
 import * as React from 'react'
 import { inferProtocol } from '../protocols/request.ts'
-import { maskUrl } from '../shared/jobs.ts'
+import { saveAddress } from './save.ts'
 import { defaults } from '../shared/defaults.ts'
-import { destination, dshId, promptOnly, protocols, resolveTarget } from './state.ts'
+import { promptOnly, protocols, resolveTarget } from './state.ts'
+import { currentSource, displayName } from './sources.ts'
+import { ModelPicker } from './ModelPicker.tsx'
 import type { Draft, ModelInfo, Protocol, Translate, Library } from '../shared/types.ts'
 
 interface Props {
@@ -38,7 +40,9 @@ export function ConnectionBar({
   const [manual, setManual] = React.useState(false)
   const listId = React.useId()
   const info = lib.models.find((m) => m.id === d.modelId)
-  const source = d.modelId || (d.provider ? dshId({ id: d.model, provider: d.provider }) : '')
+  const { id: selected, source, count } = currentSource(d, lib)
+  const sharedDraft = !!d.connectionId && !d.modelId
+  const summary = !!d.provider || (!!info && !expanded)
   const reset = () => ({ ...defaults(), ...promptOnly(d), images: d.images })
   const pick = (id: string) => {
     setManual(false)
@@ -71,34 +75,8 @@ export function ConnectionBar({
   const inferred = inferProtocol(d.url)
   return (
     <section className="mat-card mat-connection">
-      <div className="mat-line">
-        <select
-          className="mat-source"
-          aria-label={t('模型来源', 'Model source')}
-          value={source}
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="">{t('临时连接', 'Temporary connection')}</option>
-          {!!lib.models.length && (
-            <optgroup label={t('已保存模型', 'Saved models')}>
-              {lib.models.map((m) => (
-                <option value={m.id} key={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {!!catalog.length && (
-            <optgroup label={t('DSH 已配置模型', 'DSH models')}>
-              {catalog.map((m) => (
-                <option key={dshId(m)} value={dshId(m)}>
-                  {m.provider} · {m.id}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <span className="mat-spacer" />
+      <div className="mat-line mat-sourceRow">
+        <ModelPicker t={t} lib={lib} catalog={catalog} model={d.model} selected={selected} pick={pick} />
         {d.provider ? (
           <button onClick={() => load({ ...reset(), model: d.model })}>
             {t('转为直连草稿', 'Use direct API')}
@@ -125,16 +103,30 @@ export function ConnectionBar({
         )}
         <button onClick={save}>{t('保存模型', 'Save model')}</button>
       </div>
-      {d.provider || (info && !expanded) ? (
+      {(source || summary || sharedDraft) && (
         <div className="mat-line">
-          <div className="mat-clip">
-            <strong>{d.model}</strong>
-            <small>{destination(d)}</small>
+          <div className="mat-route">
+            <strong>{source}</strong>
+            {count !== undefined && (
+              <small className="mat-routeCount">
+                {t(`关联 ${count} 个模型`, `${count} linked ${count === 1 ? 'model' : 'models'}`)}
+              </small>
+            )}
+            {summary && <small>{displayName(d.model)}</small>}
+            {!d.provider && <small>{saveAddress(d.url, d)}</small>}
           </div>
-          <button onClick={() => discover(true)}>{t('模型信息', 'Model info')}</button>
-          <button onClick={probe}>{t('验证能力', 'Probe')}</button>
+          {sharedDraft && (
+            <button onClick={() => pick('')}>{t('切换到临时连接', 'Use temporary connection')}</button>
+          )}
+          {summary && (
+            <div className="mat-actions">
+              <button onClick={() => discover(true)}>{t('模型信息', 'Model info')}</button>
+              <button onClick={probe}>{t('验证能力', 'Probe')}</button>
+            </div>
+          )}
         </div>
-      ) : (
+      )}
+      {!summary && (
         <>
           <div className="mat-fields">
             <label>
@@ -223,7 +215,8 @@ export function ConnectionBar({
             <small className="mat-clip">
               {d.protocol === 'messages'
                 ? `max_tokens · ${d.params.maxTokens ?? 1024}`
-                : maskUrl(d.url) || t('支持基础地址或完整调用地址', 'Base URL or full endpoint')}
+                : (!source && saveAddress(d.url, d)) ||
+                  t('支持基础地址或完整调用地址', 'Base URL or full endpoint')}
             </small>
             <span className="mat-spacer" />
             <button onClick={() => discover(true)} disabled={!d.model || waiting}>

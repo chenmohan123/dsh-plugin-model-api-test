@@ -1,8 +1,11 @@
 import * as React from 'react'
 import type { Dict, Draft, Library, LibraryAction, ModelInfo, Template, Translate } from '../shared/types.ts'
-import { connectionDraft, maskUrl, savedDraft } from '../shared/jobs.ts'
+import { connectionDraft, savedDraft } from '../shared/jobs.ts'
 import { builtins } from '../shared/defaults.ts'
-import { configDraft, promptOnly, protocols } from './state.ts'
+import { promptOnly, protocols } from './state.ts'
+import { SaveModel } from './SaveModel.tsx'
+import { saveAddress } from './save.ts'
+import { connectionLabel, displayName, sourceLabel } from './sources.ts'
 import { api, download } from './api.ts'
 import { Modal } from './ui.tsx'
 
@@ -19,17 +22,12 @@ interface Props {
   load: (d: Draft) => void
   template: (template: Template) => void
 }
-export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load, template }: Props) {
-  const existing = lib.models.find((m) => m.id === d.modelId)
-  const connection = lib.connections.find((c) => c.id === d.connectionId)
-  const shared = lib.models.filter((m) => m.connectionId === connection?.id && !!connection)
-  const [name, setName] = React.useState(existing?.name || d.model)
-  const [connectionName, setConnectionName] = React.useState(connection?.name || host(d.url))
-  const [note, setNote] = React.useState(existing?.note ?? '')
-  const [remember, setRemember] = React.useState(false),
-    [clearKey, setClear] = React.useState(false)
-  const [copy, setCopy] = React.useState(false),
-    [separate, setSeparate] = React.useState(false)
+export function LibraryDialog(props: Props) {
+  if (props.panel === 'save') return <SaveModel {...props} />
+  return <LibraryManager {...props} />
+}
+
+function LibraryManager({ t, en, panel, close, lib, d, refresh, load, template }: Props) {
   const [include, setInclude] = React.useState(false),
     [extra, setExtra] = React.useState(false)
   const [data, setData] = React.useState<Dict>(),
@@ -37,7 +35,6 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
   const [query, setQuery] = React.useState(''),
     [error, setError] = React.useState(''),
     [busy, setBusy] = React.useState(false)
-  const [context, setContext] = React.useState(String((info ?? existing?.info)?.context ?? ''))
   const [tpl, setTpl] = React.useState<Template>({ ...promptOnly(d), name: '', id: '' })
   const [pending, setPending] = React.useState<LibraryAction>()
   const matches = (s: string) => s.toLowerCase().includes(query.trim().toLowerCase())
@@ -67,61 +64,6 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
   }
   const remove = (kind: 'models' | 'connections' | 'templates', id: string) =>
     setPending({ op: 'delete', kind, id, revision: lib.revision })
-  const save = () => {
-    if (
-      !d.model.trim() ||
-      (!d.provider && !d.url.trim()) ||
-      !name.trim() ||
-      (!d.provider && !connectionName.trim())
-    ) {
-      setError(t('请补全模型名称和连接信息。', 'Complete model and connection details.'))
-      return
-    }
-    if (context && (!Number.isSafeInteger(+context) || +context <= 0)) {
-      setError(t('上下文须为正整数。', 'Context must be a positive integer.'))
-      return
-    }
-    const meta = info ?? existing?.info
-    const snapshot: Draft = {
-      ...configDraft(d, remember),
-      modelId: copy ? undefined : d.modelId,
-      modelVersion: copy ? undefined : d.modelVersion,
-      connectionId: separate ? undefined : d.connectionId,
-      connectionVersion: separate ? undefined : d.connectionVersion,
-      stored: separate ? false : d.stored,
-    }
-    const modelInfo =
-      context && Number(context) !== meta?.context
-        ? { ...meta, id: d.model, context: Number(context), source: t('手填', 'Manual') }
-        : meta
-    act(
-      {
-        op: 'save',
-        draft: snapshot,
-        name: name.trim(),
-        connectionName: connectionName.trim(),
-        note,
-        remember,
-        clearKey: !separate && clearKey,
-        revision: lib.revision,
-        info: modelInfo,
-      },
-      (next) => {
-        const m = next.models.find((x) =>
-          snapshot.modelId ? x.id === snapshot.modelId : !lib.models.some((old) => old.id === x.id),
-        )
-        if (m) {
-          const changed = savedDraft(d, next, m.id)
-          if (!remember && !clearKey && !separate) {
-            changed.key = d.key
-            changed.headers = d.headers
-          }
-          load(changed)
-        }
-        close()
-      },
-    )
-  }
   const importFile = async (file: File) => {
     if (file.size > 4 * 1024 * 1024) throw Error('4 MiB max')
     const obj = JSON.parse(await file.text())
@@ -141,13 +83,7 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
   const templates = [...builtins(en), ...lib.templates]
   return (
     <Modal
-      title={
-        panel === 'save'
-          ? t('保存模型', 'Save model')
-          : panel === 'manage'
-            ? t('管理模型', 'Manage models')
-            : t('提示词模板', 'Prompt templates')
-      }
+      title={panel === 'manage' ? t('管理模型', 'Manage models') : t('提示词模板', 'Prompt templates')}
       close={close}
       t={t}
     >
@@ -186,106 +122,6 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
         </div>
       )}
       <fieldset className="mat-stack" disabled={busy || !!pending}>
-        {panel === 'save' && (
-          <>
-            <small>
-              {d.provider || protocols[d.protocol]} · {d.model || '—'} · {maskUrl(d.url)}
-            </small>
-            <label>
-              {t('显示名称', 'Display name')}
-              <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            {!d.provider && (
-              <label>
-                {t('连接名称', 'Connection name')}
-                <input value={connectionName} onChange={(e) => setConnectionName(e.target.value)} />
-              </label>
-            )}
-            <label>
-              {t('上下文窗口（选填）', 'Context window (optional)')}
-              <input type="number" min="1" value={context} onChange={(e) => setContext(e.target.value)} />
-            </label>
-            <label>
-              {t('备注', 'Note')}
-              <input value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
-            {existing && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={copy}
-                  onChange={(e) => {
-                    setCopy(e.target.checked)
-                    setName(e.target.checked ? existing.name + t(' 副本', ' copy') : existing.name)
-                  }}
-                />
-                {t('另存为新模型', 'Save as a new model')}
-              </label>
-            )}
-            {connection && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={separate}
-                  onChange={(e) => {
-                    setSeparate(e.target.checked)
-                    setConnectionName(connection.name + (e.target.checked ? t(' 副本', ' copy') : ''))
-                  }}
-                />
-                {t(
-                  '新建独立连接（不复制已保存凭据）',
-                  'Create a separate connection without saved credentials',
-                )}
-              </label>
-            )}
-            {!separate && shared.length > 0 && (
-              <small>
-                {t(
-                  `修改连接会影响 ${shared.length} 个模型`,
-                  `Changes to the shared connection affect ${shared.length} model(s)`,
-                )}{' '}
-                · {shared.map((m) => m.name).join(', ')}
-              </small>
-            )}
-            {!d.provider && (
-              <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(e) => {
-                      setRemember(e.target.checked)
-                      setClear(false)
-                    }}
-                  />
-                  {t('记住本次输入的密钥和敏感请求头', 'Remember the entered API key and private headers')}
-                </label>
-                {connection?.hasKey && !separate && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={clearKey}
-                      onChange={(e) => {
-                        setClear(e.target.checked)
-                        setRemember(false)
-                      }}
-                    />
-                    {t('清除原连接已保存的凭据', 'Clear saved credentials for this connection')}
-                  </label>
-                )}
-              </>
-            )}
-            <small>
-              {t(
-                '仅保存连接和参数。提示词、图片、原始请求和回答不会保存。',
-                'Saves the connection and parameters only. Prompts, images, raw requests and replies are excluded.',
-              )}
-            </small>
-            <button className="primary" onClick={save}>
-              {t('保存', 'Save')}
-            </button>
-          </>
-        )}
         {panel === 'manage' && (
           <>
             <input
@@ -310,12 +146,11 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
               const c = lib.connections.find((c) => c.id === m.connectionId)
               if (!matches([m.name, m.model, m.note, c?.name, m.provider].join(' '))) return null
               return (
-                <div className="mat-item" key={m.id}>
-                  <div className="mat-clip">
-                    <strong>{m.name}</strong>
-                    <small>
-                      {m.model} · {m.provider || c?.name}
-                    </small>
+                <div className="mat-item mat-entry" key={m.id}>
+                  <div className="mat-entryInfo">
+                    <strong>{displayName(m.name)}</strong>
+                    <small className="mat-origin">{sourceLabel(m, lib)}</small>
+                    {m.model !== m.name && <small>{displayName(m.model)}</small>}
                     {m.note && <small>{m.note}</small>}
                   </div>
                   <div className="mat-actions">
@@ -344,40 +179,55 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
               )
             })}
             <h3>
-              {t('共享连接', 'Connections')} · {lib.connections.length}
+              {t('连接与关联模型', 'Connections and models')} · {lib.connections.length}
             </h3>
-            {lib.connections
-              .filter((c) => matches(c.name + c.url))
-              .map((c) => {
-                const used = lib.models.filter((m) => m.connectionId === c.id).length
-                return (
-                  <div className="mat-item" key={c.id}>
-                    <div className="mat-clip">
-                      <strong>
-                        {c.name} · {used} {t('个模型', 'models')}
-                      </strong>
-                      <small>{maskUrl(c.url)}</small>
-                    </div>
-                    <div className="mat-actions">
-                      <button
-                        onClick={() => {
-                          load(connectionDraft(d, lib, c))
-                          close()
-                        }}
-                      >
-                        {t('添加模型', 'Add model')}
-                      </button>
-                      <button
-                        disabled={!!used}
-                        title={used ? t('先删除或迁移关联模型', 'Remove associated models first') : ''}
-                        onClick={() => remove('connections', c.id)}
-                      >
-                        {t('删除', 'Delete')}
-                      </button>
-                    </div>
+            {lib.connections.map((c) => {
+              const linked = lib.models.filter((m) => m.connectionId === c.id)
+              const used = linked.length
+              if (!matches([c.name, saveAddress(c.url), ...linked.flatMap((m) => [m.name, m.model])].join(' ')))
+                return null
+              return (
+                <div className="mat-item mat-entry" key={c.id}>
+                  <div className="mat-entryInfo">
+                    <strong>{connectionLabel(c, lib)}</strong>
+                    <small>
+                      {protocols[c.protocol]} · {c.timeout} s ·{' '}
+                      {c.hasKey
+                        ? t('已保存凭据', 'Credentials saved')
+                        : t('未保存凭据', 'No saved credentials')}
+                    </small>
+                    <code>{saveAddress(c.url)}</code>
+                    {!!used && (
+                      <details>
+                        <summary>{t(`关联 ${used} 个模型`, `Linked models (${used})`)}</summary>
+                        <div className="mat-chips">
+                          {linked.map((m) => (
+                            <span key={m.id}>{displayName(m.name)}</span>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                   </div>
-                )
-              })}
+                  <div className="mat-actions">
+                    <button
+                      onClick={() => {
+                        load(connectionDraft(d, lib, c))
+                        close()
+                      }}
+                    >
+                      {t('添加模型', 'Add model')}
+                    </button>
+                    <button
+                      disabled={!!used}
+                      title={used ? t('先删除或迁移关联模型', 'Remove associated models first') : ''}
+                      onClick={() => remove('connections', c.id)}
+                    >
+                      {t('删除', 'Delete')}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
             <details open={extra} onToggle={(e) => setExtra(e.currentTarget.open)}>
               <summary>{t('导入 / 导出', 'Import / export')}</summary>
               <div className="mat-stack">
@@ -495,11 +345,4 @@ export function LibraryDialog({ t, en, panel, close, lib, d, info, refresh, load
       </fieldset>
     </Modal>
   )
-}
-function host(url: string) {
-  try {
-    return new URL(url).host
-  } catch {
-    return ''
-  }
 }

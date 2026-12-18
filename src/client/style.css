@@ -262,14 +262,6 @@
   padding: 5px 7px;
   font-size: 12px;
 }
-.mat select.mat-source {
-  width: auto;
-  max-width: 47%;
-  font-weight: 600;
-  background: var(--soft);
-  border-color: transparent;
-  padding: 6px 9px;
-}
 .mat .mat-inputAction {
   display: flex;
   align-items: stretch;
@@ -522,6 +514,204 @@
   font-size: 12px;
   padding: 4px 8px;
 }
+.mat .mat-entryInfo {
+  flex: 1 1 215px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-entryInfo code,
+.mat .mat-entryInfo summary {
+  font-size: 12px;
+}
+.mat .mat-entry .mat-actions {
+  gap: 5px;
+}
+.mat .mat-origin,
+.mat .mat-chips span {
+  justify-self: start;
+  background: var(--soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 5px 0;
+  max-height: 124px;
+  overflow-y: auto;
+}
+.mat .mat-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  container: save / inline-size;
+}
+.mat .mat-saveSection {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 15px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.mat .mat-choice {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 9px;
+  max-width: 100%;
+}
+.mat .mat-choice label {
+  cursor: pointer;
+  position: relative;
+  flex: 1 1 auto;
+  text-align: center;
+}
+.mat .mat-choice input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.mat .mat-choice label span {
+  display: block;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mat .mat-choice input:checked + span {
+  background: var(--raised);
+  color: var(--fg);
+  border-color: var(--edge);
+  font-weight: 600;
+}
+.mat .mat-choice input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mat .mat-modelFields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(135px, 1fr);
+  gap: 10px;
+}
+.mat .mat-endpoint,
+.mat .mat-changes dl {
+  display: grid;
+  grid-template-columns: minmax(65px, max-content) minmax(0, 1fr);
+  gap: 3px 12px;
+  font-size: 12px;
+  align-items: baseline;
+}
+.mat .mat-endpoint small {
+  grid-column: 2;
+}
+.mat .mat-endpoint > span,
+.mat .mat-changes dt,
+.mat .mat-changes dd span {
+  color: var(--muted);
+}
+.mat .mat-linked {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.mat .mat-unchanged {
+  font-size: 12px;
+  color: var(--good);
+}
+.mat .mat-saveCredentials {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mat .mat-saveCredentials select {
+  flex: 1 1 210px;
+  margin: 0;
+}
+.mat .mat-changes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--tint);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.mat .mat-changes.is-warn {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--raised));
+  border-inline-start: 3px solid var(--dsw-alias-state-warn-primary);
+}
+.mat .mat-changes dt {
+  max-width: 140px;
+}
+.mat .mat-also {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.mat .mat-separateHint,
+.mat .mat-saveFooter {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.mat .mat-separateHint > div,
+.mat .mat-saveFooter > small {
+  flex: 1 1 200px;
+}
+.mat .mat-separateHint small {
+  display: block;
+}
+.mat .mat-saveFooter {
+  position: sticky;
+  bottom: 0;
+  background: var(--dsw-alias-bg-overlay);
+  z-index: 1;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  margin-bottom: -10px;
+}
+.mat .mat-saveFooter .mat-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.mat .mat-saveFooter button {
+  white-space: normal;
+}
+@container save (max-width: 415px) {
+  .mat .mat-modelFields,
+  .mat .mat-endpoint,
+  .mat .mat-changes dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mat .mat-endpoint small {
+    grid-column: auto;
+  }
+  .mat .mat-choice {
+    width: 100%;
+  }
+  .mat .mat-saveSection {
+    padding: 11px;
+  }
+  .mat .mat-saveFooter {
+    gap: 6px;
+  }
+}
+@media (max-height: 480px) {
+  .mat .mat-saveFooter {
+    position: static;
+  }
+}
 .mat .mat-list {
   max-height: 52dvh;
   overflow: auto;
@@ -591,9 +781,5 @@
   }
   .mat .mat-connection .mat-spacer {
     display: none;
-  }
-  .mat select.mat-source {
-    width: 100%;
-    max-width: 100%;
   }
 }

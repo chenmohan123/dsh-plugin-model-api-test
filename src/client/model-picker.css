@@ -1,0 +1,107 @@
+.mat .mat-sourceRow {
+  container-type: inline-size;
+  position: relative;
+}
+.mat .mat-sourceRow:has(.mat-pickerMenu) {
+  z-index: 3;
+}
+.mat .mat-picker {
+  flex: 1 1 160px;
+  position: relative;
+  min-width: 0;
+}
+.mat .mat-pickerButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: var(--soft);
+  border-color: transparent;
+}
+.mat .mat-pickerButton strong {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mat .mat-pickerButton[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.mat .mat-pickerButton[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.mat .mat-pickerMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 4;
+  width: min(100cqw, max(100%, 410px));
+  max-height: min(385px, var(--picker-space, 55dvh));
+  background: var(--dsw-alias-bg-overlay);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  padding: 8px;
+  box-shadow: 0 9px 30px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.mat .mat-picker[data-above] .mat-pickerMenu {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+.mat .mat-pickerMenu > input {
+  flex: none;
+}
+.mat .mat-pickerList {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mat .mat-pickerGroup {
+  padding: 8px 8px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mat .mat-pickerList [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.mat .mat-pickerList [role='option'] > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mat .mat-pickerList [role='option']:hover {
+  background: var(--soft);
+}
+.mat .mat-pickerList [role='option'][data-active='true'] {
+  background: var(--tint);
+}
+.mat .mat-pickerCheck,
+.mat .mat-pickerList [aria-selected='true'] strong {
+  color: var(--accent);
+}
+.mat .mat-pickerList small,
+.mat .mat-route small {
+  display: block;
+}
+.mat .mat-route .mat-routeCount {
+  display: inline;
+  margin-left: 8px;
+}
+.mat .mat-route {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container mat (max-width: 555px) {
+  .mat .mat-picker {
+    flex-basis: 100%;
+  }
+}

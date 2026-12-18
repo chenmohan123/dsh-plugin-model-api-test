@@ -191,10 +191,22 @@ test('a second model shares the connection and preserves its key until a target 
   assert.equal((await store.resolve(selected(shared, 1))).key, 'demo-secret')
   await assert.rejects(store.resolve(stale))
   await assert.rejects(store.act({ op: 'save', revision: shared.revision, name: 'stale', draft: stale }))
+  await assert.rejects(
+    store.act({
+      op: 'save',
+      revision: shared.revision,
+      name: 'renamed',
+      draft: { ...selected(shared), url: 'https://new.example.test' },
+    }),
+    /共享连接/,
+  )
+  assert.deepEqual(await store.snapshot(), shared)
+  assert.equal(f.records.size, 1)
   const edited = await store.act({
     op: 'save',
     revision: shared.revision,
     name: 'renamed',
+    confirmShared: true,
     draft: { ...selected(shared), url: 'https://new.example.test' },
   })
   assert.equal(edited.models.length, 2)
@@ -204,6 +216,100 @@ test('a second model shares the connection and preserves its key until a target 
   assert.equal(f.records.size, 0)
   assert.equal((await store.resolve(selected(edited, 1))).key, '')
   await assert.rejects(store.resolve({ ...selected(edited), stored: true }))
+})
+
+test('renaming a shared connection never interrupts a queued sibling or changes its credential', async () => {
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store)
+  const shared = await store.act({
+    op: 'save',
+    revision: 1,
+    name: 'Big',
+    draft: { ...selected(lib), modelId: undefined, model: 'big' },
+  })
+  const queued = savedDraft(defaults(), shared, shared.models[1].id)
+  const renamed = await store.act({
+    op: 'save',
+    revision: 2,
+    name: 'Small',
+    draft: selected(shared),
+    connectionName: 'Friendly label',
+  })
+  assert.equal(renamed.connections[0].name, 'Friendly label')
+  assert.equal((await store.resolve(queued)).key, 'demo-secret')
+  assert.equal(renamed.connections[0].url, 'https://api.example.test/v1')
+})
+
+test('renaming the connection from the save form preserves settings for the selected model and its queued runs', async () => {
+  const { prepareSave } = await import('../src/client/save.ts')
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store)
+  const queued = savedDraft(defaults(), lib, lib.models[0].id)
+  const { action } = prepareSave(lib, queued, {
+    name: 'Small',
+    connectionName: 'Alternate label',
+    note: '',
+    context: '',
+    copy: false,
+    separate: false,
+    credential: 'keep',
+  })
+  const renamed = await store.act(action)
+  assert.equal(renamed.connections[0].name, 'Alternate label')
+  assert.deepEqual(renamed.models, lib.models)
+  assert.equal((await store.resolve(queued)).key, 'demo-secret')
+})
+
+test('the host rejects unconfirmed credential changes and a copy that modifies the original connection', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const lib = await first(store)
+  const draft = { ...selected(lib), modelId: undefined, model: 'big' }
+  const action = { op: 'save' as const, revision: 1, name: 'Big', draft }
+  await assert.rejects(store.act({ ...action, clearKey: true }), /共享连接/)
+  await assert.rejects(
+    store.act({ ...action, draft: { ...draft, key: 'new-secret' }, remember: true }),
+    /共享连接/,
+  )
+  await assert.rejects(store.act({ ...action, draft: { ...draft, timeout: 22 } }), /共享连接/)
+  assert.deepEqual(await store.snapshot(), lib)
+  assert.equal(f.records.size, 1)
+  assert.equal((await store.resolve(selected(lib))).key, 'demo-secret')
+})
+
+test('saving a model on its own connection leaves the original address, jobs and remembered key in place', async () => {
+  const { prepareSave } = await import('../src/client/save.ts')
+  const store = await openStore(fixture().ctx)
+  const lib = await first(store)
+  const shared = await store.act({
+    op: 'save',
+    revision: 1,
+    name: 'Second',
+    draft: { ...selected(lib), modelId: undefined, model: 'next' },
+  })
+  const queued = savedDraft(defaults(), shared, shared.models[1].id)
+  const { action } = prepareSave(
+    shared,
+    { ...selected(shared), url: 'https://split.example.test' },
+    {
+      name: 'Small',
+      connectionName: 'New location',
+      context: '',
+      note: 'separate',
+      separate: true,
+      copy: false,
+      credential: 'keep',
+    },
+  )
+  const next = await store.act(action)
+  assert.equal(next.models.length, 2)
+  assert.equal(next.connections.length, 2)
+  assert.equal(next.models[0].id, lib.models[0].id)
+  assert.notEqual(next.models[0].connectionId, next.models[1].connectionId)
+  assert.equal((await store.resolve(queued)).key, 'demo-secret')
+  assert.equal((await store.resolve(selected(next))).key, '')
+  assert.equal(next.connections[0].url, 'https://api.example.test/v1')
+  assert.equal(next.connections[1].url, 'https://split.example.test')
 })
 
 test('a saved job survives unrelated template edits, while old clients and writes still check the library revision', async () => {
