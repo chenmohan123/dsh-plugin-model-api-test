@@ -30,9 +30,9 @@
 
 **Interfaces:** `prepareSave(lib, draft, fields)` 返回标准保存操作和展示用影响范围，复用 `configDraft` 和旧凭据目标序列化。
 
-- [ ] 使用 `node --test tests/save.test.ts tests/storage.test.ts` 复现 `impact.changed` 和 `impact.confirm` 缺失或错误。用真实存储逻辑检查模型单独保存、复制和独立连接。
-- [ ] 实现变更判断，保存窗口分区并在共享的实际运行设置变更时确认。核对脱敏、凭据移除、取消和再编辑。
-- [ ] 同一命令全部通过后提交本任务。
+- [x] 使用 `node --test tests/save.test.ts tests/storage.test.ts` 复现 `impact.changed` 和 `impact.confirm` 缺失或错误。用真实存储逻辑检查模型单独保存、复制和独立连接。
+- [x] 实现变更判断，保存窗口分区并在共享的实际运行设置变更时确认。核对脱敏、凭据移除、取消和再编辑。
+- [x] 同一命令全部通过后提交本任务。
 
 ### Task 2: 来源和管理
 
@@ -40,11 +40,15 @@
 
 **Interfaces:** `modelLabel(m, lib)` 和 `sourceLabel(m, lib)` 提供模型加来源、单独来源两种形式。
 
-- [ ] 以同名模型、不同连接和 DSH 路由验证来源过滤与标签，先运行 `node --test tests/sources.test.ts`。
-- [ ] 接入选择器、管理列表、批测和结果，检查窄屏、键盘和脱敏。重跑测试并提交。
+- [x] 以同名模型、不同连接和 DSH 路由验证来源过滤与标签，先运行 `node --test tests/sources.test.ts`。
+- [x] 接入选择器、管理列表、批测和结果，检查窄屏样式、键盘逻辑和脱敏。重跑测试并提交。
 
 ### Task 3: 发布验证
 
 **Files:** 中英文 README、CHANGELOG、`docs/development.md`、npm 包清单和锁文件。现有 `npm run check:desktop` 消费打包后的 ZIP。
 
-- [ ] 更新文档和候选版本。完成独立体验复核、`npm run verify`、`npm run pack:release`、`npm run check:desktop`、Git 差异和 DSH 注册检查。记录实际覆盖和限制。
+- [x] 更新文档和候选版本。完成独立体验复核、`npm run verify`、`npm run pack:release`、`npm run check:desktop`、Git 差异和 DSH 注册检查。记录实际覆盖和限制。
+
+### 本地验证记录
+
+172 项测试通过。独立评审提出的同名模型区分和地址路径脱敏问题均已复现并添加回归测试。在 Windows DSH Desktop `0.3.0-rc.4` 核对了插件加载、侧栏和目录读取，用临时数据验证了共享变更拦截、独立连接和凭据隔离。另用旧版和新版 ZIP 在内存中验证默认模型、已保存凭据及修改连接名称的兼容性。界面布局与键盘操作经过代码审查和逻辑测试，未在桌面实机上目视或点击验收。未调用真实模型或发布到 GitHub。

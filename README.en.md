@@ -6,9 +6,9 @@
 
 ## Installation
 
-Extract `dsh-plugin-model-api-test-0.1.0.zip` to a local directory you intend to keep. In DSH, open **Plugins → Add Plugin → Local Directory** and select the extracted directory that **directly contains the `package.json` plugin manifest**. Build the ZIP locally using the development steps below or download it from GitHub **Releases** once published. To update, extract the new version to a local directory and reload it through DSH's plugin manager.
+Extract `dsh-plugin-model-api-test-0.1.1.zip` to a local directory you intend to keep. In DSH, open **Plugins → Add Plugin → Local Directory** and select the extracted directory that **directly contains the `package.json` plugin manifest**. Build the ZIP locally using the development steps below or download it from GitHub **Releases** once published. To update, extract the new version to a local directory and reload it through DSH's plugin manager.
 
-The declared DSH range is `^0.3.0-rc.3`. Local loading, sidebar and panel registration, and catalog access were checked on Windows Desktop `0.3.0-rc.3`. Build GitHub source archives before installation using the [development guide](docs/development.md).
+The declared DSH range is `^0.3.0-rc.3`. Local loading, sidebar registration and catalog access were checked on Windows Desktop `0.3.0-rc.4`. Shared connection changes and credential handling were also verified with the extracted ZIP in an isolated environment. Build GitHub source archives before installation using the [development guide](docs/development.md).
 
 ## Quick start
 
@@ -64,7 +64,18 @@ Choose a **DSH model** under **Model source** to send through an existing DSH mo
 
 ### Saving a model
 
-Click **Save model** to save a connection, model, and parameters for later selection from Model source. Prompts, images, raw requests, and answers are not saved with the model configuration. **Remember the entered API key and private headers** is unchecked by default; credentials are saved only if you explicitly check it. Import and export are available under **Manage models**. Configuration exports are sanitized, and you can separately choose whether to include personal prompt templates.
+Open **Model source** to search by display name, model ID or connection name. Each saved model shows its connection or DSH route. Select a direct model to check the endpoint and linked model count. Expand a connection under **Manage models → Connections and models** to see which models use it.
+
+**Save model** separates model and connection settings. The display name, context window, notes and generation parameters belong to one model. Direct models can share a connection name, protocol, endpoint, list URL, path settings, authentication, headers, credentials and timeout. A connection name is a label. Renaming it leaves the URL unchanged.
+
+| Goal | Action |
+|---|---|
+| Change generation settings for one model | Select **Update model**. Save directly when the connection is unchanged. |
+| Save another preset on the same service | Choose **Save as new** and **Use existing**. |
+| Change the endpoint for this model only | Edit the endpoint on the test page. Select **New connection** when saving. The original connection retains its credentials. The new connection starts without them. |
+| Change the endpoint for every linked model | Choose **Use existing**, then **Review changes**. Check the fields and other affected models before confirming. Changing the target removes previous credentials. |
+
+New credentials are saved only when you select the save or replace option under **API key and private headers**. Replacement overwrites the entire credential set. Prompts, images, raw requests and answers are excluded from model configuration. **Manage models** offers import and sanitized export with optional personal templates.
 
 ### Compare models and run a batch
 

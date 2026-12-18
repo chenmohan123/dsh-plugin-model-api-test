@@ -1,8 +1,8 @@
 # 开发说明 / Development Guide
 
-本仓库使用 TypeScript、npm、Node.js `node:test`、esbuild 和 DSH 插件清单。`package.json` 当前声明插件版本 `0.1.0`，并声明 DSH 引擎范围 `^0.3.0-rc.3`；这不是对任何 DSH 版本的实测声明。开发要求 Node.js 24 或更新版本。
+本仓库使用 TypeScript、npm、Node.js `node:test`、esbuild 和 DSH 插件清单。`package.json` 当前声明插件版本 `0.1.1` 和 DSH 引擎范围 `^0.3.0-rc.3`。具体兼容性以实际验证记录为准。开发要求 Node.js 24 或更新版本。
 
-This repository uses TypeScript, npm, Node.js `node:test`, esbuild, and a DSH plugin manifest. `package.json` currently declares plugin version `0.1.0` and DSH engine range `^0.3.0-rc.3`; these are not claims of testing against any DSH version. Development requires Node.js 24 or newer.
+This repository uses TypeScript, npm, Node.js `node:test`, esbuild, and a DSH plugin manifest. `package.json` declares plugin version `0.1.1` and DSH engine range `^0.3.0-rc.3`. Check the verification records for tested versions. Development requires Node.js 24 or newer.
 
 ## 获取依赖与验证 / Install dependencies and verify
 
@@ -18,14 +18,14 @@ npm run pack:release
 
 `verify` checks source and test types, builds both entry points and runs offline tests. `pack:release` creates an installable ZIP and companion `.sha256` file in `release/`. The extracted plugin requires no dependency installation. For development, link the built repository directory through DSH Plugins. Rebuild and reload the plugin after changes.
 
-在 DSH 桌面开发会话中执行 `npm run check:desktop`，可进一步验证刚生成的 ZIP。脚本在临时目录中使用桌面版自带的 Cordis、存储、凭据和连接服务，测试保存、重启读取、脱敏预览、导出、清除凭据和卸载。测试使用虚拟凭据，不修改当前用户配置，也不发送外部请求。此步骤不覆盖桌面界面交互。
+在 DSH 桌面开发会话中执行 `npm run check:desktop`，可进一步验证刚生成的 ZIP。脚本在临时目录使用桌面版自带的 Cordis、存储、凭据和连接服务，测试离线模型响应、保存、重启读取、脱敏预览、导出、清除凭据和卸载。两个模型共用一条连接时还会验证改名、未确认的地址修改被拦截，以及拆分后的凭据隔离。测试使用虚拟凭据，不修改当前用户配置，也不发送外部请求。此步骤不覆盖桌面界面交互。
 
-Inside a DSH Desktop development session, run `npm run check:desktop` after packaging. This verifies the ZIP using Desktop's Cordis, storage, credential and connection services in a temporary directory. It saves a fixture, reloads it, checks the masked preview and export, clears the dummy credential, and unloads the plugin. No user profile or external service is needed. It does not exercise the desktop UI.
+Inside a DSH Desktop development session, run `npm run check:desktop` after packaging. This verifies the ZIP using Desktop's Cordis, storage, credential and connection services in a temporary directory. It checks offline streaming, saves a fixture, reloads it, verifies the masked preview and export, clears the dummy credential, and unloads the plugin. It also checks that a shared connection can be renamed, an unconfirmed endpoint change is blocked, and a separate connection does not inherit saved credentials. No user profile or external service is needed. It does not exercise the desktop UI.
 
 ## 发布步骤 / Preparing a release
 
 1. 核对 MIT 署名、版本号、变更记录和已验证的 DSH 版本。用脱敏截图补充用户文档。只记录授权后实际验证过的提供商和模型。
-2. 在 GitHub 创建对应版本的 Git 标签，例如 `v0.1.0`。手动运行 **Prepare draft release**，指定已有标签。工作流从仓库信息生成主页、问题反馈及源码字段，检查版本和 SHA-256 后创建草稿。
+2. 在 GitHub 创建对应版本的 Git 标签，例如 `v0.1.1`。手动运行 **Prepare draft release**，指定已有标签。工作流从仓库信息生成主页、问题反馈及源码字段，检查版本和 SHA-256 后创建草稿。
 3. 下载草稿中的 ZIP，在干净环境验证安装、启动、停用和卸载，检查已知限制后再发布。
 
 Review attribution, version, changelog, verified DSH versions and sanitized screenshots. Create a matching version tag and dispatch **Prepare draft release** with that tag. The workflow uses the GitHub repository for package links. Verify the draft ZIP on a clean installation and document tested providers and limitations before publishing.
@@ -46,9 +46,9 @@ Review attribution, version, changelog, verified DSH versions and sanitized scre
 
 ## 发布包与验证边界 / Release package and verification boundary
 
-安装用户应从 GitHub Releases 下载维护者发布的 `dsh-plugin-model-api-test-0.1.0.zip`（仅在该资产实际存在时）。解压后，DSH 的 **插件 → 添加插件 → 本地目录** 应指向直接包含 `package.json` 清单的目录。不要把 GitHub 自动生成的源码压缩包当作插件包。
+安装用户可使用本地生成的 `dsh-plugin-model-api-test-0.1.1.zip`，或在正式发布后从 GitHub Releases 下载。解压后，在 DSH 的 **插件 → 添加插件 → 本地目录** 选择直接包含 `package.json` 清单的目录。GitHub 自动生成的源码压缩包需要先构建。
 
-Installers should download the maintainer-provided `dsh-plugin-model-api-test-0.1.0.zip` from GitHub Releases, if that asset actually exists. After extraction, DSH's **Plugins → Add Plugin → Local Directory** should point to the directory that directly contains the `package.json` manifest. Do not treat GitHub-generated source archives as plugin packages.
+Build `dsh-plugin-model-api-test-0.1.1.zip` locally or download it from GitHub Releases once published. Extract it and use DSH's **Plugins → Add Plugin → Local Directory** to select the directory containing the `package.json` manifest. GitHub source archives require a build first.
 
 真实服务商测试、实际桌面兼容性、发布包安装和 GitHub 发布状态必须分别记录实际证据。本地单元测试、manifest 中的版本范围或生成 ZIP 本身都不能替代这些验证。
 

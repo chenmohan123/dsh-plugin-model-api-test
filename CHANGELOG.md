@@ -1,5 +1,12 @@
 # 变更记录 / Changelog
 
+## 0.1.1 · 待发布 / Unreleased
+
+- 模型选择器支持按显示名、模型 ID 和连接名搜索。选择器、管理列表和对比目标都标明来源。
+- 保存窗口分开显示模型与连接设置。修改共享调用设置时可核对变更和受影响的模型，或改用独立连接。只改连接名称会保留地址、凭据和排队中的请求。
+- Added model and connection search, with source labels in the picker, management and comparison views.
+- Separated model settings from connection settings. Review changes that affect other models or choose a separate connection. Renaming a connection preserves the endpoint, credentials and queued requests.
+
 ## 0.1.0 · 待发布 / Unreleased
 
 - 新增左栏「模型测试」，选择已有模型或填写临时地址即可发送一次独立请求。支持四种直连协议和已配置的 DSH 模型。

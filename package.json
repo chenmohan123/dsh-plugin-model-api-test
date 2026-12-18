@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-model-api-test",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Single-turn model API testing, diagnostics and comparisons in DeepSeek Harness",
   "author": "Model API Test contributors",
   "type": "module",

@@ -128,16 +128,62 @@ async function checkBoot(phase) {
       const exported = await read('export')
       assert.ok(!JSON.stringify(exported).includes(draft.user))
       assert.equal(exported.templates, undefined)
-      const updated = await read('library', {
+      // Two models share the fixture. Renaming the alias keeps the queued draft usable.
+      const shared = await read('library', {
         op: 'save',
         revision: withTemplate.revision,
-        draft: { ...selected, revision: withTemplate.revision },
+        draft: {
+          ...selected,
+          revision: withTemplate.revision,
+          model: 'second',
+          modelId: undefined,
+          modelVersion: undefined,
+        },
+        name: 'Second',
+        connectionName: 'Local test',
+      })
+      assert.equal(shared.connections.length, 1)
+      assert.equal(shared.models.length, 2)
+      assert.equal((await read('preview', { draft: selected })).headers.Authorization, 'Bearer <API_KEY>')
+      const move = {
+        op: 'save',
+        revision: shared.revision,
         name: 'Demo',
+        draft: { ...selected, revision: shared.revision, url: 'https://second.test/v1', stored: false },
+      }
+      assert.equal((await post('library', move)).status, 400)
+      assert.deepEqual(await read('library'), shared)
+      assert.equal((await ctx.credentials.listRecords()).length, 1)
+      const split = await read('library', {
+        ...move,
+        connectionName: 'Independent',
+        draft: { ...move.draft, connectionId: undefined, connectionVersion: undefined },
+      })
+      assert.equal(split.models.length, 2)
+      assert.equal(split.connections.length, 2)
+      assert.equal(split.connections[0].url, draft.url)
+      assert.equal(split.connections[0].hasKey, true)
+      assert.equal(split.connections[1].url, move.draft.url)
+      assert.equal(split.connections[1].hasKey, false)
+      assert.equal(split.models[1].connectionId, shared.connections[0].id)
+      const sibling = {
+        ...selected,
+        modelId: split.models[1].id,
+        modelVersion: split.models[1].recordVersion,
+        model: 'second',
+        revision: split.revision,
+      }
+      assert.equal((await read('preview', { draft: sibling })).headers.Authorization, 'Bearer <API_KEY>')
+      const updated = await read('library', {
+        op: 'save',
+        revision: split.revision,
+        draft: sibling,
+        name: 'Second',
         clearKey: true,
       })
       assert.equal(updated.connections[0].hasKey, false)
       assert.equal((await ctx.credentials.listRecords()).length, 0)
-      assert.equal((await post('preview', { draft: selected })).status, 400)
+      assert.equal((await post('preview', { draft: sibling })).status, 400)
     }
     await fiber.dispose()
     assert.equal((await post('library')).status, 404)
@@ -156,7 +202,7 @@ try {
   await checkBoot(1)
   await checkBoot(2)
   console.log(
-    `PASS DSH ${installed.version} · ZIP ${hash} · offline LLM stream, save, reopen, preview, export, forget and unload`,
+    `PASS DSH ${installed.version} · ZIP ${hash} · offline stream, save, reopen, preview, export, shared update guard, separate connection, forget and unload`,
   )
 } finally {
   assert.equal(dirname(root), tmpdir())
