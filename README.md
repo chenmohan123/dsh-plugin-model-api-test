@@ -1,174 +1,40 @@
 # DSH 模型 API 测试插件
 
-[English](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/README.en.md) · [下载安装包](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/latest) · [协议说明](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/docs/protocols.md) · [MIT](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/LICENSE)
+[English](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/README.en.md) · [npm](https://www.npmjs.com/package/dsh-plugin-model-api-test) · [Releases](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/latest) · [MIT](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/LICENSE)
 
-在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 里发一次请求，检查模型能否正常回答；也可以把同一条提示词发给多个模型，对比首个正文耗时、总耗时和 Token 用量。
+在 DeepSeek Harness 里测试模型 API，用同一条提示词对比不同模型的回答、耗时和 Token 用量。
 
-![模型 API 测试：快速测试、多模型对比和批量测试。图中为三个虚构模型的示例数据。](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.15/docs/cover.png)
+![在 DSH 中选中模型，发送提示词，查看回答和响应耗时](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.16/docs/quick-test.png)
 
-- **快速测试**：选择 DSH 已配置的模型，或填入直连接口和模型 ID。默认提示词是「请只回复 OK」。
-- **多模型对比**：并排核对 2–4 个目标的统计数据，点击结果行查看回答和诊断详情。
-- **批量测试**：按设定的次数、并发和间隔重复测试，查看成功率、平均耗时和 P95。
-
-直连支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和阿里云百炼 DashScope 原生 API。每次请求独立发送，不带上次回答。服务商可能按调用计费。
+*界面示意，连接和测试数据仅供演示。* [查看大图](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.16/docs/quick-test.png)
 
 ## 安装
 
-**GitHub Releases**：下载 [v0.2.15 安装包](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/download/v0.2.15/dsh-plugin-model-api-test-0.2.15.zip) 和 [SHA-256 校验文件](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/download/v0.2.15/dsh-plugin-model-api-test-0.2.15.zip.sha256)。将 ZIP 解压到长期保留的目录，在 DSH 的 **插件 → 添加插件 → 本地目录** 中选择直接包含 `package.json` 的目录。
+打开 DSH 的 **插件 → 添加插件**，输入以下包名并安装：
 
-**npm**：在 DSH 的 **插件 → 添加插件** 中输入 `dsh-plugin-model-api-test`。如果当前镜像尚未收录该版本，可使用上面的 ZIP。
-
-兼容范围为 `^0.3.0-rc.3`。在 Windows 桌面版 `0.3.0-rc.4` 验证了本地插件加载、侧栏注册和模型目录读取。解压后的安装包还通过了隔离环境中的共享连接保存和凭据检查。GitHub 自动生成的源码压缩包需先构建，详见[开发说明](docs/development.md)。
-
-## 快速上手
-
-1. 打开 DSH 的 **模型测试**，在左侧模型库中按连接选择模型，或点 **手填 API**。快速测试时，左侧模型库展开则顶部只显示模型信息。用左上角图标收起侧栏后，或在窄窗口中，点击顶部带箭头的模型名称即可打开同一个分组模型库。窄窗口用 **输入 / 结果** 切换。
-2. 对临时连接，选择协议，填写 API 地址和模型 ID。API Key 可留空；需要认证的服务请填写密钥。也可以从“服务商预设”选择连接起点，再按目标服务补齐信息。预设包括 OpenAI Chat、OpenAI Responses、Anthropic、百炼原生、百炼兼容 Chat 和本地 Ollama。
-3. 默认用户提示词为“请只回复 OK”，英文界面为 “Reply with OK only.”。填写输入后点 **发送测试**，也可在编辑器中按 **Ctrl+Enter**。如果想检查实际请求，直连模式可先点 **预览请求**；该预览不会发送模型请求。
-4. 结果区可切换 **回答 / 统计 / 调试**。请求、响应、流事件和回答 JSON 在 **调试** 中。点 **仅清除结果** 不会影响输入。右上角的重置按钮需要确认，会恢复默认表单并清除当前模式的结果。
-
-在连接栏右侧点 **··· → 模型信息** 或 **验证能力**。直连时需先填写接口地址和模型 ID；DSH 托管模型不需要手填接口地址。信息不足或查询进行中时，菜单会将相关操作置灰并提示原因。用 ↑ / ↓ 选择可用操作，Enter 确认，Esc 关闭菜单。
-
-当接口流式返回思考内容或摘要时，**回答** 页自动展开思考区，最多显示 6 行（窄窗 4 行）。向上滚动暂停跟随，回到底部恢复。正文开始时自动收起，但不会打断回看或覆盖手动开关。点击标题可重新展开，**复制思考** 会复制收到的全部思考内容。非流式摘要默认折叠，没有思考内容则不显示。
-
-**统计 → 思考耗时（估算）** 取首段非空思考到首段非空正文的时间差，不包含首包等待。这是观测到的输出间隔，不是服务端计算时间。未测到完整区间时不显示估值。
-
-点击参数条上的温度、最大输出、思考或超时，会在右侧打开对应设置。点击 **应用** 才会改动表单，取消或按 Esc 放弃抽屉中的更改。快速、对比和批量各保留最近一轮结果，仅存在当前面板内存中，修改输入后标为「上次结果」。
-
-对新建的临时连接，初始值为 OpenAI Chat Completions、提示词“请只回复 OK”、系统提示词为空、温度 `0`、流式输出开启、超时 `120` 秒；URL 和模型 ID 需要填写。密钥默认不填写；Chat、Responses 和 DashScope 默认用 Bearer 认证，Messages 默认用 `x-api-key`，其 `anthropic-version` 默认为 `2023-06-01`。需要认证的服务请提供密钥。Anthropic Messages 会自动使用 `max_tokens=1024`，这是该协议的必需输出上限。没有填写时，其他协议不自动指定输出上限。填写完整操作地址时，插件可按下表对应的路径识别协议；只填写基础地址时，请手动选择协议。若已设置默认模型或提示词模板，启动时会载入对应设置。
-
-流式 Chat Completions 默认选择 **参数 → 流式用量 → 请求用量**，即 `stream_options.include_usage: true`。选择 **关闭** 会发送 `false`；如果网关不接受 `stream_options`，请选择 **不发送该字段**。实际用量以服务商返回为准。手工编辑的原始请求体不会自动补充此选项。
-
-### 文本、JSON 和模板
-
-用户提示词和系统提示词各有独立的 **文本 / JSON** 草稿。首次切换到 JSON 时，用户提示词显示 `{"instruction":"请只回复 OK"}`，系统提示词显示 `{}`。切回原模式或更换模型可继续编辑；未选中的草稿不校验、不发送、不随模板保存。草稿仅保留在面板内存中，重置表单或关闭面板会清除，长期使用请保存模板。
-
-JSON 输入停笔约 500 毫秒后提示错误行列，发送和预览前立即校验。它仍作为提示词原文发送，不是完整请求体，也不会改变响应格式。要让模型返回 JSON，可以从 **文本 → 模板 → JSON 输出测试** 开始。
-
-**模板** 菜单按当前用户提示词模式显示 **内置模板** 和 **我的模板**，没有匹配的个人模板时隐藏后一组。内置示例只替换用户提示词，个人模板还会恢复保存的系统提示词。JSON 示例包括连通性测试、结构化输入、信息提取和数据分析。
-
-在菜单底部点 **保存为模板…**，保存当前两项提示词及各自的格式；点 **管理模板…**，可筛选全部、文本或 JSON，编辑、复制、删除个人模板或设置默认项。普通和全屏编辑都可用 ↑ / ↓ 浏览，Enter 选择，Esc 收起菜单。
-
-### 完整端点识别
-
-在尚未手动选择协议或预设协议时，输入以以下操作路径结尾的完整 HTTP(S) 地址会自动选择对应协议。网关前缀可以保留在路径中。
-
-| 完整地址的末尾路径 | 识别为 |
-|---|---|
-| `/chat/completions` | OpenAI Chat Completions |
-| `/responses` | OpenAI Responses |
-| `/messages` | Anthropic Messages |
-| `/services/aigc/text-generation/generation` 或 `/services/aigc/multimodal-generation/generation` | DashScope 原生 API |
-
-只含域名、`/v1` 或其他未知路径时不会据此猜测协议。如果已手动选了协议，插件不会再因编辑地址而自动切换；当完整端点路径和所选协议不一致时会显示检查提示。地址可以填写基础路径或完整操作路径。请勿把密钥、用户名、密码或会话参数放进 URL。
-
-### 参数对照
-
-已知不接受默认温度的模型或思考组合会自动省略 `temperature`，高级参数中会显示说明。重新填写温度即可显式发送，包括 `0`。参考 [Claude Messages](https://platform.claude.com/docs/en/build-with-claude/working-with-messages) 和 [OpenAI 模型参数](https://developers.openai.com/api/docs/guides/latest-model)。
-
-表中的“可映射”表示插件能够按该协议编码该参数，不代表服务商或具体模型一定接受或应用它。网关和模型的支持范围请以目标服务说明及实际响应为准。
-
-| 参数 | Chat Completions | Responses | Messages | DashScope 原生 | DSH 模型路由 |
-|---|---|---|---|---|---|
-| 流式输出 | 可开关 | 可开关 | 可开关 | 可开关；流式使用 DashScope SSE | 始终流式 |
-| 温度 | `temperature` | `temperature` | `temperature` | `parameters.temperature` | 可映射 |
-| Seed | `seed` | 不支持表单映射 | 不支持表单映射 | `parameters.seed` | 不支持 |
-| Top P / Top K | `top_p` / `top_k` | 仅 `top_p` | `top_p` / `top_k` | `parameters.top_p` / `top_k` | 不支持 |
-| 频率 / 存在 / 重复惩罚 | 可映射 | 不支持表单映射 | 不支持表单映射 | 可映射到 `parameters` | 不支持 |
-| 停止词 | `stop` | 无原生表单字段 | `stop_sequences` | `parameters.stop` | 不支持 |
-| 流式用量选项 | 流式时默认 `stream_options.include_usage=true` | 不支持表单映射 | 不支持表单映射 | 不支持表单映射 | 使用 DSH 返回的用量 |
-| 输出上限 | 默认不发送；可指定字段名 | 默认不发送；`max_output_tokens` | `max_tokens` 必填，默认 `1024` | 默认不发送；可设 `parameters.max_tokens` 等字段 | 可映射 DSH `maxTokens` 参数 |
-| 思考参数 | `reasoning_effort`；DeepSeek / Qwen 可选对应格式 | `reasoning.effort` | 自适应思考、`output_config.effort` 或固定预算 | `enable_thinking`、`reasoning_effort`、`thinking_budget` | 可映射思考档位 `effort` |
-| JSON / Schema | `response_format` | `text.format` | JSON Schema；不支持 `json_object` 表单格式 | `parameters.response_format` | 不支持 |
-| 工具声明 | 支持声明，不执行返回工具 | 支持声明，不执行返回工具 | 支持声明，不执行返回工具 | 支持声明，不执行返回工具 | 不提供工具声明参数 |
-| 图片 | 支持 PNG、JPEG、WebP | 支持 PNG、JPEG、WebP | 支持 PNG、JPEG、WebP | 需使用多模态端点 | 不支持 |
-| 原始请求 JSON / 非流式 | 支持 | 支持 | 支持 | 支持 | 不支持 |
-
-图片最多 8 张、单张最多 10 MiB、合计最多 20 MiB；Messages 单张上限为 5 MiB。图片必须为本地 PNG、JPEG 或 WebP。Responses 表单不映射 seed、top-k、惩罚项或 stop；Messages 表单不映射 seed 和惩罚项，且不接受 `json_object`。如服务商有兼容扩展，可在直连请求中用额外 JSON；请求校验仍会阻止切换目标、注入凭据或添加会话历史。
-
-### 使用已配置的 DSH 模型
-
-在模型库中选择 **DSH 模型**即可通过 DSH 现有模型路由发送。该方式不要求在此重复输入连接地址和 API Key，但仅支持文本、流式、单轮调用；不支持图片、原始请求 JSON 或非流式请求。结果页不会显示服务商原始 HTTP 请求预览。若需要这些直连能力，可点 **转为直连草稿**，再填写 API 地址和认证信息。
-
-### 模型信息与验证能力
-
-**模型信息** 只查询资料，不发送推理请求。直连详情接口返回 404 或 405 时，插件会自动从配置的模型列表中精确查找同一模型 ID。资料缺失不代表模型调用失败。认证、权限、限流等错误会在弹窗中单独显示。
-
-**来源** 显示本次查询的主要来源。API 或 DSH 详情直接返回的值不加标签。**列表** 表示本次从模型列表取得，**缓存** 表示以前查询或保存的值。旧记录中无法确认原始来源的值按缓存显示。
-
-**上下文窗口** 在模型库和快速测试顶部显示为 `1M`、`256K` 等，悬停可查看准确 token 数和来源；未知时不显示。打开 **模型信息 → 本地上下文窗口 → 编辑**，输入正整数并点 **保存设置**。本地值优先用于显示，刷新只更新服务端资料；点 **恢复跟随服务端 → 保存设置** 可取消手填值。例如服务端为 1,048,576，本地为 262,144，模型库显示 `256K`，恢复跟随后显示 `1M`。仅查看不会自动写入模型库；临时目标请先 **应用到草稿**，再用 **保存模型** 保留。修改窗口不改变服务端限制、最大输出或请求内容。
-
-**未提供的信息** 列出服务商没有返回的字段。明确标为「不支持」的能力会直接显示。**验证能力** 会发送独立的示例推理请求，可能产生费用。检查确认对话框里的目标和请求次数后再发送。DSH 路由仅提供连通性和思考探测，其余探测需使用直连。
-
-### 保存模型
-
-在模型库中按显示名称、模型 ID 或连接名称搜索并切换模型。直连地址栏只显示请求方法和脱敏地址。点连接旁的 **＋**，可沿用这条连接添加模型。打开 **管理模型 → 连接** 可查看关联模型和数量，**导入 / 导出** 在单独的页签中。
-
-在 **管理模型 → 已保存模型** 中，点 **使用** 可将模型载入快速测试。点 **编辑** 可修改显示名称、上下文窗口、备注和连接设置，取消会返回列表。点星标可设置或取消默认模型。**更多操作（···）** 提供复制和删除。复制时可先修改副本名称，保存后才创建记录。删除前会显示待删除的对象。模板管理中也可以用星标选择默认模板。
-
-**保存模型** 将设置分为两组。显示名称、上下文、备注和温度等生成参数属于单个模型。直连模型可以共用连接名称、协议、接口地址、列表地址、路径、认证、请求头、已保存凭据和超时。连接名称仅用于识别，改名不会改变 URL。
-
-更改共享连接的目标或非敏感请求头（如租户标识）后，其他关联模型不再沿用原服务的资料，包括上下文窗口；备注和生成参数不受影响。只改连接名称或超时时不会清除资料。可在新目标上重新查询模型信息。
-
-| 想做什么 | 操作 |
-|---|---|
-| 调整当前模型的参数 | 选择 **更新当前模型**，连接未变时直接保存。 |
-| 用同一个服务再存一份参数 | 选择 **另存为新模型** 和 **使用原连接**。 |
-| 只给当前模型换地址 | 先在测试页编辑连接，保存时选 **新建独立连接**。原连接及其凭据保持不变，新连接不复制已保存的凭据。 |
-| 给共用此连接的模型一起换地址 | 保留 **使用原连接**，点击 **核对共享变更**，核对具体字段和其他受影响的模型后确认。变更目标时原凭据会移除。 |
-
-新建直连或选择 **新建独立连接** 时，如果输入了密钥或敏感请求头，**记住本次输入的密钥和敏感请求头** 默认勾选。只想临时使用时，请在保存前取消勾选。没有新输入或使用 DSH 托管模型时，不显示该复选框。
-
-使用已有连接时，默认不保存本次输入。目标不变时保留原凭据；勾选 **用本次输入替换已保存的凭据** 会替换整组，未重新输入的密钥或敏感请求头也会移除。取消勾选不会删除原凭据。要删除，请点 **清除已保存的凭据…**，核对影响后点 **确认清除并保存**。更换连接目标导致原凭据失效时，也需要确认。
-
-提示词、图片、原始请求和回答不会随模型配置保存。**管理模型** 提供导入和脱敏导出，可单独选择是否包含个人模板。
-
-### 多模型对比与批量测试
-
-切换到 **多模型对比**，从模型库勾选 2–4 个目标，或点 **选择模型**。所有目标使用当前输入。对比、批量测试和能力验证的结果分为两张卡片：点击上方汇总表中的一行，下方 **执行详情** 随选中行切换。快速测试仍使用单张卡片。
-
-在对比和批量测试中，左侧模型库和 **选择模型** 用于多选测试目标。勾选 **当前表单** 后，点击表单顶部的模型名称只切换这个目标。若要切换到本组已勾选的模型，请先从目标中移除它。
-
-例如，在对比中选了模型库里的 A（当前表单）和 B，转去快速测试切换到 B，再回到对比，仍会选中 A 和 B。保留的是模型库中的配置，不是临时输入。没有模型库记录的手填草稿无法单独保留；若当前表单与已选目标重合，界面会提示并只计一次。
-
-**批量测试**可选择一个或多个目标。默认每模型重复 3 次、并发 1、间隔 0 毫秒，每批总请求数最多 100 次。测试进行中可按行停止或停止全部。批测仅保留统计、命中状态和错误等有限信息，不保留完整回答和调试报文。
-
-勾选 **共用当前温度和输出上限** 后，填写的共享上限优先于各目标额外 JSON 中的冲突值。上限留空时，各目标保留自己的上限。例如，已保存模型的 `max_tokens` 为 `4096`，本次共享上限填 `64`，实际请求会使用 `64`，已保存的配置仍为 `4096`。发送前可在确认窗口展开 **参数**，逐个核对目标地址、调用参数和总请求数。
-
-修改无关模板或偏好不会打断排队中的请求。若对应的模型、连接或凭据发生变化，插件会停止继续使用该目标的旧配置。
-
-## 使用注意
-
-- 每次调用只发送当前输入，不携带历史，不自动重试，也不执行模型返回的工具调用。
-- 测试请求会发送给当前目标；服务商可能处理输入并按其规则计费。主动能力探测会发送独立的示例请求。
-- 测试请求不会保存凭据。保存新连接时请检查记住凭据的复选框。不要将密钥、私人提示词或未经脱敏的请求内容贴到公开 Issue、日志或截图中。
-- 记住的密钥由 DSH 凭据服务管理。默认本地存储的保护依赖操作系统账户，不能保证磁盘加密。配置导出会过滤已识别的凭据，分享前仍应检查自定义字段、备注和模板。
-- 打开插件后，DSH 助手可使用只读模型目录工具列出已保存的显示名、模型 ID 和 DSH 路由名。该工具无法发起调用或读取密钥、接口地址、提示词和测试回答。
-
-## 常见问题
-
-| 现象 | 处理方法 |
-|---|---|
-| 获取模型返回 404 | 网关可能只提供生成接口。手填模型 ID 即可发送，也可在高级参数中单独指定模型列表地址。 |
-| HTTP 400 | 打开「请求」查看实际字段。先取消不兼容的温度、思考档位或长度字段，再手动重试。 |
-| 401 或 403 | 检查连接地址、密钥、认证方式和该模型的权限。切换目标后需要重新输入密钥。 |
-| 返回 429 | 核对余额和并发限制。批量测试可以降低并发度并增加发送间隔。 |
-| 上下文显示未知 | 模型接口未必公布容量。保存模型时可填写已知窗口，插件不会自动用长请求试探。 |
-
-## 开发
-
-需要 Node.js 24 或更新版本及 npm。克隆仓库后，在仓库根目录执行：
-
-```sh
-npm ci
-npm run verify
-npm run pack:release
+```text
+dsh-plugin-model-api-test
 ```
 
-`verify` 会执行类型检查、构建和测试；`pack:release` 用于生成发布包。开发时可用本地测试和模拟服务，不需要调用外部模型。更详细的步骤见[开发说明](docs/development.md)。
+也可以从 [GitHub Releases](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/latest) 下载插件 ZIP，解压后通过 **本地目录** 安装。
 
-更多信息见[协议说明](docs/protocols.md)、[开发说明](docs/development.md)、[贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更记录](CHANGELOG.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
+## 第一次测试
 
-## 许可
+打开左侧 **模型测试**，选择已有模型，或点 **手填 API** 填写接口地址和模型 ID。
 
-本项目按 MIT 许可发布，版权声明为 `Copyright (c) 2026 Model API Test contributors`。第三方组件的声明见[第三方声明](THIRD_PARTY_NOTICES.md)。
+点击 **发送测试** 或按 `Ctrl+Enter`。保留默认提示词「请只回复 OK」就能检查连通性。
+
+## 还能做什么？
+
+- **多模型对比**：同时测试 2–4 个模型，点选结果行查看回答。
+- **批量测试**：设置次数、并发和间隔，查看成功率、平均耗时和 P95。
+- **请求调试**：查看直连请求、原始响应和流式事件。
+- **模型管理**：复用连接和提示词模板，导入或导出配置。
+
+支持 DSH 已配置的模型，以及兼容以下协议的云端或本地服务：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和百炼 DashScope 原生 API。
+
+> 每次请求独立发送，插件不保存测试历史。服务商可能计费。保存新连接时，如不想记住密钥，请取消勾选。
+
+## 更多
+
+[使用指南](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/docs/guide.md) · [协议与参数](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/docs/protocols.md) · [常见问题](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/docs/guide.md#常见问题) · [开发说明](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/docs/development.md) · [变更记录](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/CHANGELOG.md) · [安全政策](https://github.com/chenmohan123/dsh-plugin-model-api-test/blob/main/SECURITY.md)

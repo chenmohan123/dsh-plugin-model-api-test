@@ -19,8 +19,12 @@ const publicFiles = [
   'CHANGELOG.md',
   'SECURITY.md',
   'CONTRIBUTING.md',
-  'docs/cover.png',
+  'docs/quick-test.png',
+  'docs/quick-test.en.png',
+  'docs/guide.md',
+  'docs/guide.en.md',
   'docs/protocols.md',
+  'docs/protocols.en.md',
   'docs/development.md',
 ]
 

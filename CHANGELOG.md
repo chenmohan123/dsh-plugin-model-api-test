@@ -1,5 +1,10 @@
 # 变更记录 / Changelog
 
+## [0.2.16](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.16) · 2026-12-22
+
+- 中英文首页各用一张 DSH 快速测试示意图展示操作流程，优先说明 npm 安装方式。完整使用指南、常见问题和按协议整理的参数说明移至独立文档。插件功能不变。
+- Each language now has a shorter introduction, one illustrated DSH quick test and npm-first installation steps. Detailed guidance, troubleshooting and protocol-specific parameters are in separate guides. No runtime changes.
+
 ## [0.2.15](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.15) · 2026-12-22
 
 首次公开发布。以下 0.1.0–0.2.14 是合入此版本的开发记录，未单独发布。

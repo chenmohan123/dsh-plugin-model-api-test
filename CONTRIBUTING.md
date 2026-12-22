@@ -2,7 +2,7 @@
 
 请先查看[开发说明](docs/development.md)和[协议说明](docs/protocols.md)，确认拟议改动符合单轮请求、用户主动触发和凭据保护等约束。
 
-First review the [development guide](docs/development.md) and [protocol guide](docs/protocols.md). Preserve single-turn, user-initiated requests and credential handling.
+First review the [development guide](docs/development.md) and [protocol guide](docs/protocols.en.md). Preserve single-turn, user-initiated requests and credential handling.
 
 ## 本地准备 / Local setup
 

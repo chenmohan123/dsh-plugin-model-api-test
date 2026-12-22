@@ -9,13 +9,19 @@ import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 
-test('release includes an offline cover and public repository links without shipping design drafts', async () => {
+test('release includes both localized illustrations and guides without shipping design drafts', async () => {
   const { pack } = await import('../../scripts/pack.mjs')
   const files = unzipSync((await pack()).bytes)
   const pkg = JSON.parse(strFromU8(files['package.json']))
-  const cover = files['docs/cover.png']
-  assert.ok(cover?.length, 'missing README cover in installation archive')
-  assert.equal(Buffer.from(cover.subarray(0, 8)).toString('hex'), '89504e470d0a1a0a')
+  for (const suffix of ['', '.en']) {
+    const image = `docs/quick-test${suffix}.png`
+    assert.ok(files[image]?.length, `missing ${image} in installation archive`)
+    assert.equal(Buffer.from(files[image].subarray(0, 8)).toString('hex'), '89504e470d0a1a0a')
+    for (const guide of ['guide', 'protocols']) {
+      const path = `docs/${guide}${suffix}.md`
+      assert.ok(files[path]?.length, `missing ${path} in installation archive`)
+    }
+  }
   assert.ok(!Object.keys(files).some((name) => /^docs\/(ui|superpowers)\//.test(name)))
   const home = new URL(pkg.homepage)
   assert.equal(home.origin, 'https://github.com')
