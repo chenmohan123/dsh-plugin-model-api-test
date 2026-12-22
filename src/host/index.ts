@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { discover, judgeProbe, makeProbe } from '../discovery/index.ts'
 import { buildHeaders, buildRequest, modelsUrl } from '../protocols/request.ts'
 import { redact } from '../shared/jobs.ts'
+import { validWindow } from '../shared/contextWindow.ts'
 import type { Dict, Draft, ModelInfo, Probe, Store } from '../shared/types.ts'
 import { openStore } from '../storage/index.ts'
 import { run, scrubber } from './run.ts'
@@ -44,6 +45,7 @@ async function catalog(ctx: Dict): Promise<ModelInfo[]> {
       name: m.name,
       provider: g.id,
       source: 'DSH',
+      context: validWindow(m.context?.contextWindow) ? m.context.contextWindow : undefined,
       efforts: m.reasoning?.efforts.map((e: Dict) => e.id),
     })),
   )
@@ -52,7 +54,8 @@ async function managedInfo(ctx: Dict, d: Draft, signal: AbortSignal): Promise<Mo
   const m = await contextService(ctx, 'llm').resolveModelInfo(d.provider, d.model, signal)
   return [
     {
-      id: m.id,
+      // Keep metadata bound to the selected route even when the provider resolves an alias.
+      id: d.model,
       name: m.name,
       provider: d.provider,
       source: 'DSH',

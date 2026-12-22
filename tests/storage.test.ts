@@ -100,7 +100,225 @@ function first(store: Store, draft = direct()) {
   return store.act({ op: 'save', revision: 0, name: 'Small', draft, remember: true })
 }
 
-test('remember is opt-in, and a restarted library contains no test inputs or credential values', async () => {
+test('the manual context marker survives a restart and portable roundtrip without storing transient source labels', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const info = {
+    id: 'small',
+    context: 262144,
+    manualContext: true,
+    source: 'api',
+    maxOutput: 4096,
+    vision: false,
+  }
+  await store.act({ op: 'save', revision: 0, name: 'Small', draft: direct(), info })
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  const other = await openStore(fixture().ctx)
+  try {
+    const snapshot = await reopened.snapshot()
+    assert.deepEqual(snapshot.models[0].info, info)
+    const data = await reopened.exportData(false)
+    assert.deepEqual(data.models[0].info, info)
+    const loaded = await other.act({ op: 'import', revision: 0, conflict: 'copy', data })
+    assert.deepEqual(loaded.models[0].info, info)
+  } finally {
+    await reopened.close()
+    await other.close()
+  }
+})
+
+test('a context-only save retains the connection, credentials, other records and all unrelated model settings', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const firstModel = await store.act({
+    op: 'save',
+    revision: 0,
+    remember: true,
+    name: 'First',
+    draft: direct(),
+    note: 'keep',
+    info: { id: 'small', context: 8192, manualContext: true, vision: false, source: 'api' },
+  })
+  const lib = await store.act({
+    op: 'save',
+    revision: 1,
+    name: 'Second',
+    draft: { ...selected(firstModel), modelId: undefined },
+  })
+  const before = lib.models[0]
+  const update = {
+    op: 'context' as const,
+    revision: lib.revision,
+    id: before.id,
+    context: 1048576,
+    localContext: 262144,
+  }
+  const next = await store.act(update)
+  assert.deepEqual(next.models[0].info, {
+    id: 'small',
+    context: 1048576,
+    localContext: 262144,
+    vision: false,
+    source: 'api',
+  })
+  assert.deepEqual(next.models[1], lib.models[1])
+  assert.deepEqual(next.connections, lib.connections)
+  assert.equal(next.models[0].note, 'keep')
+  assert.deepEqual(next.models[0].params, before.params)
+  assert.equal((await store.resolve(selected(next))).key, 'demo-secret')
+  assert.deepEqual((await store.exportData(false)).models[0].info, next.models[0].info)
+  await assert.rejects(store.act(update), /配置已更改/)
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  try {
+    const restored = await reopened.snapshot()
+    assert.deepEqual(restored.models[0].info, next.models[0].info)
+    const follow = await reopened.act({
+      op: 'context',
+      id: before.id,
+      revision: restored.revision,
+      localContext: null,
+    })
+    assert.equal(follow.models[0].info?.context, 1048576)
+    assert.equal(follow.models[0].info?.localContext, undefined)
+  } finally {
+    await reopened.close()
+  }
+})
+
+test('invalid context values, missing records and failed writes cannot change stored settings', async () => {
+  const f = fixture(),
+    store = await openStore(f.ctx)
+  try {
+    const lib = await first(store)
+    const action = {
+      op: 'context' as const,
+      revision: lib.revision,
+      id: lib.models[0].id,
+      localContext: 262144,
+    }
+    for (const n of [-1, 0, 1.2, Number.MAX_SAFE_INTEGER + 1, NaN]) {
+      await assert.rejects(store.act({ ...action, localContext: n }), /上下文/)
+      await assert.rejects(store.act({ ...action, context: n }), /上下文/)
+    }
+    await assert.rejects(store.act({ ...action, id: 'missing' }), /配置已更改/)
+    f.fail.write = true
+    await assert.rejects(store.act(action), /配置写入失败/)
+    assert.deepEqual(await store.snapshot(), lib)
+  } finally {
+    await store.close()
+  }
+})
+
+test('a gateway that cannot accept stream_options keeps its explicit omission after restart', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  await first(store, direct({ params: { stream: true, includeUsage: 'omit' } }))
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  try {
+    const { buildRequest } = await import('../src/protocols/request.ts')
+    const draft = selected(await reopened.snapshot())
+    assert.ok(!('stream_options' in buildRequest(draft).body))
+    assert.equal((await reopened.exportData(false)).models[0].params.includeUsage, 'omit')
+  } finally {
+    await reopened.close()
+  }
+})
+
+test('the save dialog remembers new input only on save, keeps edits by default and supports explicit replacement and removal', async () => {
+  const { credentialControl, prepareSave } = await import('../src/client/save.ts')
+  const f = fixture(),
+    store = await openStore(f.ctx)
+  const fields = {
+    name: 'Small',
+    connectionName: 'Fixture',
+    context: '',
+    note: '',
+    copy: false,
+    separate: false,
+  }
+  try {
+    const fresh = direct({ headers: { 'X-Token': 'fixture-header', 'X-Trace': 'ordinary' } })
+    const add = prepareSave(await store.snapshot(), fresh, {
+      ...fields,
+      credential: credentialControl(fresh, false).credential,
+    })
+    assert.equal(f.records.size, 0)
+    const saved = await store.act(add.action)
+    assert.equal(saved.connections[0].hasKey, true)
+    assert.equal((await store.resolve(selected(saved))).headers['X-Token'], 'fixture-header')
+    const edit = { ...selected(saved), key: 'fixture-replacement' }
+    const keep = await store.act(
+      prepareSave(saved, edit, { ...fields, credential: credentialControl(edit, false).credential }).action,
+    )
+    assert.equal((await store.resolve(selected(keep))).key, 'demo-secret')
+    const replace = prepareSave(
+      keep,
+      { ...selected(keep), key: 'fixture-replacement' },
+      { ...fields, credential: 'remember' },
+    )
+    const replaced = await store.act(replace.action)
+    const live = await store.resolve(selected(replaced))
+    assert.equal(live.key, 'fixture-replacement')
+    assert.deepEqual(live.headers, { 'X-Trace': 'ordinary' })
+    assert.doesNotMatch(
+      JSON.stringify(await store.exportData(false)) + f.disk(),
+      /demo-secret|fixture-header|fixture-replacement/,
+    )
+    const clear = prepareSave(replaced, selected(replaced), { ...fields, credential: 'clear' })
+    assert.equal(clear.impact.confirm, true)
+    assert.equal(f.records.size, 1)
+    const cleared = await store.act(clear.action)
+    assert.equal(cleared.connections[0].hasKey, false)
+    assert.equal(f.records.size, 0)
+  } finally {
+    await store.close()
+  }
+})
+
+test('opting out on a separate connection keeps only this draft’s input, never the original saved credentials', async () => {
+  const { credentialControl, draftAfterSave, prepareSave } = await import('../src/client/save.ts')
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  try {
+    const lib = await first(store, direct({ headers: { 'X-Token': 'original-private' } }))
+    const d = {
+      ...selected(lib),
+      key: 'temporary-only',
+      headers: { 'X-Api-Key': 'new-private', 'X-Project': 'lab' },
+    }
+    const { action } = prepareSave(lib, d, {
+      name: 'Independent',
+      connectionName: 'Independent',
+      context: '',
+      note: '',
+      copy: true,
+      separate: true,
+      credential: credentialControl(d, true, false).credential,
+    })
+    const next = await store.act(action)
+    const id = next.models[1].id
+    const active = draftAfterSave(d, next, id, action)
+    assert.equal(active.key, 'temporary-only')
+    assert.deepEqual(active.headers, d.headers)
+    assert.equal(active.stored, false)
+    assert.notEqual(active.connectionId, d.connectionId)
+    assert.equal(f.records.size, 1)
+    assert.equal((await store.resolve(selected(next))).key, 'demo-secret')
+    assert.equal((await store.resolve(selected(next, 1))).key, '')
+    assert.deepEqual(selected(next, 1).headers, { 'X-Project': 'lab' })
+    assert.doesNotMatch(
+      JSON.stringify([action, next, await store.exportData(false), f.disk()]),
+      /temporary-only|new-private|original-private|demo-secret/,
+    )
+  } finally {
+    await store.close()
+  }
+})
+
+test('storage requires a remember flag, and a restarted library contains no test inputs or credential values', async () => {
   const f = fixture()
   const store = await openStore(f.ctx)
   const draft = direct({
@@ -217,6 +435,64 @@ test('a second model shares the connection and preserves its key until a target 
   assert.equal((await store.resolve(selected(edited, 1))).key, '')
   await assert.rejects(store.resolve({ ...selected(edited), stored: true }))
 })
+
+for (const update of ['address', 'tenant', 'import'] as const) {
+  test(`a shared ${update} change invalidates other models' old service metadata only`, async () => {
+    const store = await openStore(fixture().ctx)
+    try {
+      const base = await first(store, direct({ headers: { 'X-Tenant': 'blue' } }))
+      const shared = await store.act({
+        op: 'save',
+        revision: base.revision,
+        name: 'Second',
+        note: 'keep this note',
+        draft: {
+          ...selected(base),
+          modelId: undefined,
+          model: 'second',
+          params: { stream: true, maxTokens: 4096 },
+        },
+        info: { id: 'second', source: 'catalog', context: 8192, vision: true },
+      })
+      const renamed = await store.act({
+        op: 'save',
+        revision: shared.revision,
+        name: 'Small',
+        connectionName: 'Renamed',
+        draft: { ...selected(shared), timeout: 45 },
+        confirmShared: true,
+      })
+      assert.equal(renamed.models[1].info?.context, 8192)
+      const info = { id: 'small', source: 'catalog', context: 32768 }
+      let updated: Library
+      if (update === 'import') {
+        const data = await store.exportData(false)
+        data.connections[0].listUrl = 'https://catalog.example.test/new'
+        data.models = [{ ...data.models[0], info }]
+        updated = await store.act({ op: 'import', revision: renamed.revision, data, conflict: 'overwrite' })
+      } else {
+        const patch =
+          update === 'address' ? { url: 'https://new.example.test/v1' } : { headers: { 'X-Tenant': 'green' } }
+        updated = await store.act({
+          op: 'save',
+          revision: renamed.revision,
+          name: 'Small',
+          confirmShared: true,
+          draft: { ...selected(renamed), ...patch },
+          info,
+        })
+      }
+      assert.deepEqual(updated.models[0].info, info)
+      assert.equal(updated.models[1].info, undefined)
+      assert.equal(updated.models[1].note, 'keep this note')
+      assert.equal(updated.models[1].params.maxTokens, 4096)
+      assert.equal(savedDraft(defaults(), updated, updated.models[1].id).visionHint, undefined)
+      assert.equal((await store.exportData(false)).models[1].info, undefined)
+    } finally {
+      await store.close()
+    }
+  })
+}
 
 test('renaming a shared connection never interrupts a queued sibling or changes its credential', async () => {
   const store = await openStore(fixture().ctx)
@@ -458,6 +734,37 @@ test('failed credential writes and failed commits preserve the last good binding
   assert.equal((await store.resolve(selected(changed))).key, 'next-key')
   await assert.rejects(store.resolve(selected(original)))
   assert.equal(f.records.size, 1)
+})
+
+test('new JSON defaults and existing mixed-mode templates survive restart and portable export together', async () => {
+  const { startingDraft } = await import('../src/client/consoleState.ts')
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const saved = await store.act({ op: 'template', template, revision: 0 })
+  await store.act({ op: 'defaults', template: 'builtin-json-ok', revision: saved.revision })
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  try {
+    const snapshot = await reopened.snapshot()
+    const active = startingDraft(snapshot, false)
+    assert.equal(active.userMode, 'json')
+    assert.deepEqual(JSON.parse(active.user), { instruction: '请只回复 OK' })
+    const exported = await reopened.exportData(true)
+    assert.deepEqual(exported.templates, saved.templates)
+    assert.equal(exported.templates.length, 1)
+    const old = await reopened.act({
+      op: 'defaults',
+      template: saved.templates[0].id,
+      revision: snapshot.revision,
+    })
+    const restored = startingDraft(old, false)
+    assert.equal(restored.userMode, 'json')
+    assert.equal(restored.systemMode, 'text')
+    assert.equal(restored.system, 'be brief')
+    assert.equal(restored.user, '{"q":0}')
+  } finally {
+    await reopened.close()
+  }
 })
 
 test('custom templates and complete default preferences survive restart and are cleared on deletion', async () => {

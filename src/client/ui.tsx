@@ -2,6 +2,8 @@ import * as React from 'react'
 import type { ModelInfo, Translate, WireRequest } from '../shared/types.ts'
 import { curl } from '../shared/jobs.ts'
 import { JsonView } from '../editor/index.tsx'
+import { Glyph } from './Console.tsx'
+import { modelDetails, type DetailResult, type SourceBadge } from './overlays.ts'
 
 export function Modal({
   title,
@@ -30,6 +32,7 @@ export function Modal({
       aria-labelledby={heading}
       aria-busy={busy}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (!busy) close()
       }}
@@ -38,10 +41,10 @@ export function Modal({
       }}
     >
       <div className="mat-modalBody">
-        <div className="mat-line">
+        <div className="mat-line mat-dialogHead">
           <h2 id={heading}>{title}</h2>
           <button className="mat-close" disabled={busy} aria-label={t('关闭', 'Close')} onClick={close}>
-            ×
+            <Glyph name="close" />
           </button>
         </div>
         {children}
@@ -108,39 +111,73 @@ export function RequestView({ request, t }: { request: WireRequest; t: Translate
   )
 }
 
-export function Info({ info, t }: { info: ModelInfo; t: Translate }) {
-  const rows: [string, unknown][] = [
-    [t('来源', 'Source'), info.source],
-    [t('上下文窗口', 'Context window'), info.context],
-    [t('最大输入', 'Max input'), info.maxInput],
-    [t('最大输出', 'Max output'), info.maxOutput],
-    [t('图片', 'Images'), info.vision],
-    [t('思考', 'Reasoning'), info.thinking],
-    [t('思考档位', 'Effort'), info.efforts?.join(' · ')],
-    [t('工具调用', 'Tool calls'), info.tools],
-    [t('结构化输出', 'Structured output'), info.structured],
-    [t('价格', 'Pricing'), info.price],
-  ]
+function FieldSource({ badge }: { badge: SourceBadge }) {
   return (
-    <div>
-      <h3>{info.name || info.id}</h3>
-      <code>{info.id}</code>
-      <dl className="mat-data">
-        {rows.map(([label, value]) => (
-          <React.Fragment key={label}>
-            <dt>{label}</dt>
+    <span className="mat-fieldSource" title={badge.hint} aria-description={badge.hint}>
+      {badge.label}
+    </span>
+  )
+}
+
+export function Info({
+  info,
+  t,
+  status,
+  cached,
+  children,
+}: {
+  info: ModelInfo
+  t: Translate
+  status?: DetailResult['status']
+  cached?: DetailResult['cached']
+  children: React.ReactNode
+}) {
+  const { title, subtitle, titleBadge, known, headerRows, missing, notice, server } = modelDetails(
+    info,
+    t,
+    status,
+    cached,
+  )
+  const rows = known.map(([label, value, badge]) => (
+    <React.Fragment key={label}>
+      <dt>{label}</dt>
+      <dd>
+        <span>{value}</span>
+        {badge && <FieldSource badge={badge} />}
+      </dd>
+    </React.Fragment>
+  ))
+  return (
+    <div className="mat-modelInfo">
+      <h3>
+        <span>{title}</span>
+        {titleBadge && <FieldSource badge={titleBadge} />}
+      </h3>
+      {subtitle && <code>{subtitle}</code>}
+      {notice && <small role="status">{notice}</small>}
+      <dl className="mat-data" aria-label={t('基本信息', 'Model details')}>
+        {rows.slice(0, headerRows)}
+        {server === undefined && (
+          <>
+            <dt>{t('服务端上下文窗口', 'Server context window')}</dt>
             <dd>
-              {value == null || value === ''
-                ? t('未知', 'Unknown')
-                : typeof value === 'boolean'
-                  ? value
-                    ? t('支持', 'Yes')
-                    : t('不支持', 'No')
-                  : String(value)}
+              <small>{status === 'loading' ? t('查询中…', 'Loading…') : t('未提供', 'Not provided')}</small>
             </dd>
-          </React.Fragment>
-        ))}
+          </>
+        )}
+        {children}
+        {rows.slice(headerRows)}
       </dl>
+      {missing.length > 0 && (
+        <details>
+          <summary>{t(`未提供的信息（${missing.length}）`, `Not provided (${missing.length})`)}</summary>
+          <ul>
+            {missing.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }

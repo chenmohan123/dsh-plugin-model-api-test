@@ -1,6 +1,12 @@
-import { changedSettings, connectionTarget, savedUrl, type ConnectionField } from '../shared/connection.ts'
+import {
+  changedSettings,
+  connectionTarget,
+  sameMetadataTarget,
+  savedUrl,
+  type ConnectionField,
+} from '../shared/connection.ts'
 import { privateHeader } from '../shared/credentials.ts'
-import { maskUrl } from '../shared/jobs.ts'
+import { maskUrl, savedDraft } from '../shared/jobs.ts'
 import type {
   Connection,
   Draft,
@@ -11,9 +17,29 @@ import type {
   Translate,
 } from '../shared/types.ts'
 import { configDraft, protocols } from './state.ts'
+import { setLocalWindow } from '../shared/contextWindow.ts'
+import { parseWindowInput } from './contextWindow.ts'
+import { savedMetadata } from './overlays.ts'
 import { displayName, modelTitle } from './sources.ts'
 
 export type SaveAction = Extract<LibraryAction, { op: 'save' }>
+export function draftAfterSave(d: Draft, next: Library, id: string, action: SaveAction) {
+  const saved = savedDraft(d, next, id)
+  // Only restore explicit draft input for the destination just saved. Never copy a stored binding.
+  if (
+    action.remember ||
+    action.clearKey ||
+    d.provider ||
+    saved.provider ||
+    saved.model !== d.model.trim() ||
+    (action.draft.modelId && action.draft.modelId !== id) ||
+    (action.draft.connectionId && action.draft.connectionId !== saved.connectionId) ||
+    !sameMetadataTarget(configDraft(d, false), saved)
+  )
+    return saved
+  return { ...saved, key: d.key, headers: d.headers }
+}
+
 export interface SaveFields {
   name: string
   connectionName: string
@@ -30,6 +56,7 @@ export interface Impact {
   others: { id: string; name: string }[]
   credential: CredentialChange
   canKeep: boolean
+  resetsMetadata: boolean
   confirm: boolean
 }
 
@@ -107,7 +134,25 @@ export function changeRows(
 }
 
 export function hasEnteredCredentials(d: Draft) {
-  return !!d.key.trim() || Object.entries(d.headers).some(([key, value]) => privateHeader(key, value))
+  return (
+    !!d.key.trim() ||
+    Object.entries(d.headers).some(([key, value]) => !!value.trim() && privateHeader(key, value))
+  )
+}
+
+// The default belongs to a new connection, not to a new model on a shared connection.
+export function credentialControl(
+  d: Draft,
+  separate: boolean,
+  rememberNew = true,
+  existing: SaveFields['credential'] = 'keep',
+): { entered: boolean; newConnection: boolean; credential: SaveFields['credential'] } {
+  const entered = !d.provider && hasEnteredCredentials(d)
+  const newConnection = !d.connectionId || separate
+  let credential: SaveFields['credential'] = 'keep'
+  if (!newConnection && !d.provider && existing === 'clear') credential = 'clear'
+  else if (entered && (newConnection ? rememberNew : existing === 'remember')) credential = 'remember'
+  return { entered, newConnection, credential }
 }
 
 export function saveAddress(value: string, d?: Draft) {
@@ -129,7 +174,6 @@ export function prepareSave(
   d: Draft,
   fields: SaveFields,
   info?: ModelInfo,
-  manual = 'Manual',
 ): { action: SaveAction; impact: Impact } {
   const existing = lib.models.find((m) => m.id === d.modelId)
   const previous =
@@ -146,8 +190,9 @@ export function prepareSave(
     draft.connectionVersion = undefined
     draft.stored = false
   }
-  const meta = info ?? existing?.info
-  const context = fields.context ? Number(fields.context) : undefined
+  const meta = info ?? savedMetadata(d, lib)
+  const context = parseWindowInput(fields.context)
+  const metadata = context === null ? meta : setLocalWindow(meta, d.model.trim(), context)
   const action: SaveAction = {
     op: 'save',
     revision: lib.revision,
@@ -155,7 +200,7 @@ export function prepareSave(
     name: fields.name.trim(),
     note: fields.note === '' && existing?.note === undefined ? undefined : fields.note,
     connectionName: d.provider ? undefined : fields.connectionName.trim(),
-    info: context === meta?.context ? meta : { ...meta, id: d.model, context, source: manual },
+    info: metadata,
     remember,
     clearKey,
   }
@@ -163,6 +208,7 @@ export function prepareSave(
   const changed: Change[] = []
   let credential: CredentialChange = remember ? 'add' : 'none'
   let canKeep = false
+  let resetsMetadata = false
   if (previous) {
     // Use only fields that survive storage. Never put either set of header values in the summary.
     const next = {
@@ -175,6 +221,9 @@ export function prepareSave(
     }
     if (previous.name !== action.connectionName) changed.push('name')
     changed.push(...changedSettings(previous, next))
+    resetsMetadata =
+      !sameMetadataTarget(previous, next) &&
+      lib.models.some((m) => m.connectionId === previous.id && m.id !== draft.modelId && !!m.info)
     if (previous.hasKey) {
       canKeep = connectionTarget(previous) === connectionTarget(next)
       if (clearKey) credential = 'clear'
@@ -195,7 +244,11 @@ export function prepareSave(
       others,
       credential,
       canKeep,
-      confirm: !!others.length && changed.some((field) => field !== 'name'),
+      resetsMetadata,
+      confirm:
+        credential === 'clear' ||
+        credential === 'detach' ||
+        (!!others.length && changed.some((field) => field !== 'name')),
     },
   }
 }

@@ -9,8 +9,45 @@
 }
 .mat .mat-prompt.mat-drop {
   outline: 2px dashed var(--accent);
-  outline-offset: 5px;
+  outline-offset: -2px;
   border-radius: 8px;
+}
+.mat .mat-prompt {
+  gap: 0;
+}
+.mat .mat-prompt > .mat-editor {
+  gap: 0;
+}
+.mat .mat-prompt > .mat-editor > .mat-editor-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mat .mat-prompt > .mat-editor:not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+.mat .mat-prompt > .mat-editor > .mat-editor-input textarea {
+  border-color: transparent;
+  border-radius: 0;
+}
+.mat .mat-prompt > .mat-editor > .mat-editor-input textarea:focus-visible {
+  outline-offset: -1px;
+}
+.mat .mat-prompt > .mat-editor > .mat-editor-error,
+.mat .mat-prompt > .mat-editor-error,
+.mat .mat-prompt > .mat-editor-list {
+  padding: 4px 12px 8px;
+}
+.mat .mat-prompt-tools {
+  padding: 3px 12px 5px 6px;
+}
+.mat .mat-prompt-tools small {
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-editor-bar.mat-prompt-tools button[type='button'][aria-expanded='true'] {
+  color: var(--accent);
+}
+.mat .mat-editor-bar.mat-prompt-tools button[type='button'][aria-invalid='true'] {
+  color: var(--bad);
 }
 .mat .mat-editor {
   gap: 6px;
@@ -27,14 +64,37 @@
   flex: 1 1 auto;
 }
 .mat .mat-editor-bar strong {
+  font-size: 14px;
+}
+.mat .mat-editor-bar button[type='button']:where(:not([role='menuitem'])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 6px;
+  min-height: 28px;
+  font-size: 13px;
+  border-radius: 6px;
+  white-space: normal;
+}
+.mat .mat-editor-bar :is(button[type='button']:not(.primary, [role='menuitem']), select) {
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+.mat .mat-editor-bar select {
+  width: auto;
+  max-width: min(160px, 100%);
+  padding: 3px 5px;
   font-size: 13px;
 }
-.mat .mat-editor-bar button[type='button'] {
-  padding: 3px 7px;
-  min-height: 27px;
-  font-size: 12px;
-  border-radius: 7px;
-  white-space: normal;
+.mat .mat-editor-bar select option {
+  background: var(--raised);
+  color: var(--fg);
+}
+.mat .mat-editor-bar button[type='button']:hover:not(:disabled, .primary, [role='menuitem']) {
+  color: var(--accent);
+  background: var(--tint);
 }
 .mat .mat-editor-mode {
   display: flex;
@@ -48,8 +108,9 @@
   color: var(--muted);
   padding: 1px 8px;
   min-height: 23px;
+  font-size: 12px;
 }
-.mat .mat-editor-mode button[aria-pressed='true'] {
+.mat .mat-editor-mode button[type='button'][aria-pressed='true'] {
   background: var(--raised);
   color: var(--fg);
   border-color: var(--line);
@@ -68,12 +129,13 @@
   display: block;
   margin: 0;
   padding: 9px 11px;
+  font-size: 14px;
   line-height: 1.65;
 }
 .mat .mat-code textarea,
 .mat pre.mat-editor-syntax,
 .mat pre.mat-json-text {
-  font: 12.5px/1.65 var(--dsh-font-family-mono, Consolas, monospace);
+  font: 14px/1.65 var(--dsh-font-family-mono, Consolas, monospace);
   letter-spacing: normal;
   font-variant-ligatures: none;
   word-break: normal;
@@ -154,18 +216,104 @@
 .mat .mat-editor-section[open] > summary {
   margin-bottom: 9px;
 }
-.mat .mat-editor-section :is(input, textarea)[aria-invalid='true'] {
+.mat .mat-param-drawer :is(input, textarea)[aria-invalid='true'] {
   border-color: var(--bad);
 }
-.mat .mat-advanced > .mat-editor-list {
-  gap: 12px;
+.mat .mat-param-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  padding: 4px 7px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+}
+.mat .mat-param-strip button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: 5px;
+}
+.mat .mat-param-strip b {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 13ch;
+}
+.mat .mat-param-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  padding: 0;
+  width: min(458px, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: var(--mat-surface);
+  box-shadow: -8px 0 28px var(--mat-shadow);
+  color: var(--fg);
+  border: none;
+  border-left: 1px solid var(--edge);
+  font: inherit;
+}
+.mat .mat-param-drawer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mat .mat-param-head {
+  border-bottom: 1px solid var(--line);
+  padding: max(10px, var(--dsh-frame-top-clearance, 0px)) 12px 10px 16px;
+}
+.mat .mat-param-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+}
+.mat .mat-param-content > .mat-editor-section {
+  margin-top: 9px;
+}
+.mat .mat-param-content label > :is(input:not([type='checkbox']), select) {
+  padding: 5px 8px;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.mat .mat-param-foot {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.mat .mat-param-foot .mat-editor-bar button[type='button'] {
+  min-height: 32px;
+  padding-inline: 9px;
+}
+.mat .mat-param-strip button.mat-editor-error,
+.mat .mat-param-foot .mat-editor-error {
+  color: var(--bad);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  padding: 3px 6px;
+  font-size: 13px;
 }
 .mat .mat-photo {
   gap: 8px;
   border-radius: 9px;
   border: 1px solid var(--line);
   padding: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .mat .mat-photo .mat-thumbnail {
   width: 47px;
@@ -188,15 +336,16 @@
   min-width: 28px;
 }
 .mat .mat-editor-modal {
-  padding: clamp(12px, 2vw, 28px);
+  padding: clamp(12px, 2vw, 16px);
   margin: auto;
   width: 95vw;
   height: 93dvh;
   overflow: auto;
-  border-radius: 14px;
+  border-radius: 10px;
   color: var(--fg);
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--mat-surface);
+  box-shadow: 0 12px 36px var(--mat-shadow);
+  border: 1px solid var(--edge);
   font: inherit;
   overflow-wrap: anywhere;
 }
@@ -204,9 +353,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-.mat .mat-editor-modal::backdrop {
-  background: color-mix(in srgb, var(--muted) 34%, transparent);
 }
 .mat .mat-editor-modal > .mat-editor,
 .mat .mat-editor-modal .mat-editor-input,
@@ -224,6 +370,20 @@
   min-height: 0;
   object-fit: contain;
   flex: 1;
+}
+@container compose (max-width: 430px) {
+  .mat .mat-prompt > .mat-editor > .mat-editor-bar {
+    gap: 3px;
+    padding: 5px 7px;
+  }
+  .mat .mat-param-strip {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .mat .mat-param-strip button {
+    padding-inline: 4px;
+    gap: 4px;
+  }
 }
 @media (forced-colors: active) {
   .mat .mat-editor-syntax {

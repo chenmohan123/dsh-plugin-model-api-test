@@ -1,10 +1,20 @@
 import * as React from 'react'
 import type { AdvancedProps, Draft, EditorProps, Params, Translate } from '../shared/types.ts'
-import { parameterIssue, parseNumeric, rawStream, validShape, type Shape } from './input.ts'
+import { parseNumeric, rawStream, validShape, type Shape } from './input.ts'
 import { parseJson } from './json.ts'
 import { TextEditor, useValidation } from './TextEditor.tsx'
-import { omitDefaultTemperature } from '../protocols/encode/params.ts'
-import { toggleStream } from '../client/state.ts'
+import { omitDefaultTemperature, streamUsage } from '../protocols/encode/params.ts'
+import { edit } from '../client/state.ts'
+import { defaults } from '../shared/defaults.ts'
+import {
+  numericError,
+  parameterPatches,
+  parameterProblem,
+  parameterValues,
+  rawProblem,
+  type Numeric,
+} from './parameterDrawer.ts'
+import css from './editor.css'
 
 // Keep unfinished input local. An external replacement (e.g. clearing credentials
 // on endpoint changes) must also discard its previous editable representation.
@@ -13,18 +23,6 @@ function useFieldText(value: unknown, display: (v: unknown) => string) {
   if (draft && draft.source !== value) set(undefined)
   return [draft?.source === value && draft ? draft.text : display(value), set] as const
 }
-
-type Numeric =
-  | 'temperature'
-  | 'topP'
-  | 'topK'
-  | 'seed'
-  | 'budget'
-  | 'maxTokens'
-  | 'frequencyPenalty'
-  | 'presencePenalty'
-  | 'repetitionPenalty'
-  | 'timeout'
 
 function NumberField({
   editor,
@@ -40,24 +38,13 @@ function NumberField({
   const { d, t, invalid, change } = editor
   const value = name === 'timeout' ? d.timeout : d.params[name]
   const [text, set] = useFieldText(value, (v) => String(v ?? ''))
-  function issue(n: number | undefined) {
-    if (name === 'timeout')
-      return n !== undefined && n >= 1 && n <= 3600 ? '' : t('范围为 1–3600 秒', 'Use 1–3600 seconds')
-    if (n === undefined) return ''
-    if (Number.isNaN(n)) return t('请输入有效数字', 'Enter a number')
-    if (name === 'maxTokens' && (!Number.isSafeInteger(n) || n <= 0))
-      return t('请输入正整数', 'Enter a positive integer')
-    if ((name === 'budget' || name === 'topK') && (!Number.isSafeInteger(n) || n < 0))
-      return t('请输入非负整数', 'Use a nonnegative integer')
-    if (name === 'seed' && !Number.isSafeInteger(n)) return t('请输入安全范围内的整数', 'Use a safe integer')
-    return ''
-  }
-  const message = issue(parseNumeric(text))
+  const message = numericError(name, parseNumeric(text), t)
   useValidation(name, message ? `${label} · ${message}` : '', invalid)
   return (
     <label>
       {label}
       <input
+        data-param={name}
         value={text}
         autoComplete="off"
         inputMode="decimal"
@@ -66,7 +53,7 @@ function NumberField({
         onChange={(e) => {
           const text = e.currentTarget.value
           const next = parseNumeric(text)
-          if (issue(next)) return set({ text, source: value })
+          if (numericError(name, next, t)) return set({ text, source: value })
           set({ text, source: next })
           change(
             name === 'timeout'
@@ -134,6 +121,7 @@ function ObjectField({
   }
   return (
     <TextEditor
+      field={name}
       label={label}
       t={t}
       text={text}
@@ -166,6 +154,7 @@ function Network({ editor }: { editor: EditorProps }) {
           {t('模型列表地址', 'Model list URL')}
           <input
             type="url"
+            data-param="listUrl"
             value={d.listUrl ?? ''}
             spellCheck={false}
             placeholder={t('留空自动生成', 'Leave blank to infer')}
@@ -191,6 +180,7 @@ function Network({ editor }: { editor: EditorProps }) {
             <label>
               anthropic-version
               <input
+                data-param="version"
                 value={d.version ?? ''}
                 placeholder="2023-06-01"
                 onChange={(e) => change({ version: e.target.value || undefined })}
@@ -228,44 +218,8 @@ function Network({ editor }: { editor: EditorProps }) {
   )
 }
 
-function parameterMessage(d: Draft, t: Translate) {
-  const issue = parameterIssue(d)
-  if (!issue) return ''
-  const unsupported = t(
-    '此协议不支持该参数，请清空或通过额外 JSON 传入',
-    'Unsupported here. Clear this field or use extra JSON',
-  )
-  return {
-    usage: t(
-      '仅 Chat 流式请求支持用量选项，请切回默认。',
-      'Reset usage to default. Only streaming Chat supports this option.',
-    ),
-    seed: `Seed · ${unsupported}`,
-    topK: `Top K · ${unsupported}`,
-    stop: `Stop · ${unsupported}`,
-    penalty: `${t('惩罚参数', 'Penalties')} · ${unsupported}`,
-    on: t('开启思考时，深度不能为 none。', 'Reasoning cannot be on with effort set to none.'),
-    off: t('关闭思考时，请清空预算和深度。', 'Clear the budget and effort when reasoning is off.'),
-    format: t(
-      'Messages 不支持 JSON Object，请改选 JSON Schema。',
-      'Choose JSON Schema. Messages does not support JSON Object.',
-    ),
-    adaptive: t('自适应思考或深度与固定预算不能同时使用。', 'Use either adaptive reasoning or a fixed budget.'),
-    limit: t(
-      'Messages 思考预算至少为 1024，且必须小于最大输出。',
-      'Messages needs at least 1024 budget tokens and a larger output limit.',
-    ),
-    missing: t('请填写固定思考预算。', 'Enter a fixed reasoning budget.'),
-    budget: t(
-      '当前思考格式不支持预算，请清空或切换格式。',
-      'Clear the budget or choose a compatible reasoning format.',
-    ),
-    qwen: t('Qwen3.8 不能同时使用预算和深度。', 'Qwen3.8 accepts a budget or an effort level, not both.'),
-  }[issue]
-}
-
 function Form({ editor }: { editor: AdvancedProps }) {
-  const { d, change, t, efforts, invalid } = editor
+  const { d, change, t, efforts } = editor
   const { params: p, protocol } = d
   const chat = protocol === 'chat',
     responses = protocol === 'responses',
@@ -275,7 +229,6 @@ function Form({ editor }: { editor: AdvancedProps }) {
   const lengths = React.useId(),
     levels = React.useId()
   const update = (patch: Partial<Params>) => change({ params: { ...p, ...patch } })
-  const problem = parameterMessage(d, t)
   const maxField = responses ? 'max_output_tokens' : 'max_tokens'
   const max = !p.maxField || p.maxField === 'auto' ? maxField : p.maxField
   const includesReasoning =
@@ -288,15 +241,8 @@ function Form({ editor }: { editor: AdvancedProps }) {
     available || (name !== 'timeout' && p[name] !== undefined) ? (
       <NumberField key={name} editor={editor} name={name} label={label} placeholder={placeholder} />
     ) : null
-  useValidation('parameterIssue', problem, invalid)
-
   return (
     <div className="mat-editor-list">
-      {problem && (
-        <small role="status" className="mat-editor-error">
-          {problem}
-        </small>
-      )}
       <div className="mat-editor-grid">
         {number('temperature', t('温度', 'Temperature'))}
         {number(
@@ -313,7 +259,11 @@ function Form({ editor }: { editor: AdvancedProps }) {
           !!efforts?.length && (
             <label>
               {t('思考深度', 'Effort')}
-              <select value={p.effort ?? ''} onChange={(e) => update({ effort: e.target.value || undefined })}>
+              <select
+                data-param="effort"
+                value={p.effort ?? ''}
+                onChange={(e) => update({ effort: e.target.value || undefined })}
+              >
                 <option value="">{defaultLabel}</option>
                 {efforts.map((v) => (
                   <option key={v}>{v}</option>
@@ -323,34 +273,27 @@ function Form({ editor }: { editor: AdvancedProps }) {
           )
         ) : (
           <>
-            <label>
-              {t('流式输出', 'Streaming')}
-              <select
-                value={p.stream ? 'on' : 'off'}
-                onChange={(e) => change({ params: toggleStream(p, e.target.value === 'on') })}
-              >
-                <option value="on">{t('开启', 'On')}</option>
-                <option value="off">{t('关闭', 'Off')}</option>
-              </select>
-            </label>
-            {((chat && p.stream) || p.includeUsage !== undefined) && (
+            {((chat && p.stream) || typeof p.includeUsage === 'boolean') && (
               <label>
                 {t('流式用量', 'Stream usage')}
                 <select
-                  value={String(p.includeUsage ?? '')}
-                  onChange={(e) =>
-                    update({ includeUsage: e.target.value === '' ? undefined : e.target.value === 'true' })
-                  }
+                  data-param="includeUsage"
+                  value={String(streamUsage(p))}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    update({ includeUsage: value === 'omit' ? 'omit' : value === 'false' ? false : undefined })
+                  }}
                 >
-                  <option value="">{defaultLabel}</option>
                   <option value="true">{t('请求用量', 'Include')}</option>
                   <option value="false">{t('关闭', 'Exclude')}</option>
+                  <option value="omit">{t('不发送该字段', 'Omit field')}</option>
                 </select>
               </label>
             )}
             <label>
               {t('长度字段', 'Length field')}
               <input
+                data-param="maxField"
                 list={lengths}
                 value={p.maxField ?? ''}
                 placeholder={`${t('自动', 'Auto')} · ${maxField}`}
@@ -366,6 +309,14 @@ function Form({ editor }: { editor: AdvancedProps }) {
           </>
         )}
       </div>
+      {omitDefaultTemperature(d) && (
+        <small>
+          {t(
+            '当前模型或思考模式可能拒绝默认温度，已省略。重新填写即可强制发送。',
+            'The default temperature was omitted for compatibility. Re-enter it to send explicitly.',
+          )}
+        </small>
+      )}
       {managed ? (
         <small>
           {t(
@@ -388,6 +339,7 @@ function Form({ editor }: { editor: AdvancedProps }) {
             <label>
               {t('思考', 'Reasoning')}
               <select
+                data-param="thinking"
                 value={p.thinking ?? ''}
                 onChange={(e) => update({ thinking: (e.target.value as Params['thinking']) || undefined })}
               >
@@ -399,6 +351,7 @@ function Form({ editor }: { editor: AdvancedProps }) {
             <label>
               {t('深度（可自填）', 'Effort (editable)')}
               <input
+                data-param="effort"
                 list={levels}
                 value={p.effort ?? ''}
                 placeholder={defaultLabel}
@@ -478,6 +431,7 @@ function Form({ editor }: { editor: AdvancedProps }) {
               <label>
                 {t('响应格式', 'Response format')}
                 <select
+                  data-param="format"
                   value={p.format ?? ''}
                   onChange={(e) => update({ format: (e.target.value as Params['format']) || undefined })}
                 >
@@ -531,20 +485,8 @@ function Form({ editor }: { editor: AdvancedProps }) {
               </small>
             </div>
           </details>
-          <Network editor={editor} />
         </>
       )}
-      <div className="mat-editor-bar">
-        <button type="button" onClick={editor.reset}>
-          {t('恢复默认参数', 'Reset parameters')}
-        </button>
-        <span className="mat-editor-gap" />
-        {!managed && (
-          <button type="button" onClick={editor.onRaw}>
-            {t('编辑原始请求体', 'Edit raw body')}
-          </button>
-        )}
-      </div>
     </div>
   )
 }
@@ -602,32 +544,194 @@ function RawBody({ editor }: { editor: AdvancedProps }) {
   )
 }
 
-export function Advanced(editor: AdvancedProps) {
+type Props = AdvancedProps & {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  allowRaw?: boolean
+  rawError?: string
+}
+
+function focusField(el: HTMLDialogElement, name: string) {
+  const field = el.querySelector<HTMLElement>(`[data-param="${name}"]`)
+  if (!field) return
+  const section = field.closest('details')
+  if (section) section.open = true
+  field.focus()
+  field.scrollIntoView({ block: 'nearest' })
+}
+
+function ParameterDrawer({ editor, target, close }: { editor: Props; target: string; close: () => void }) {
   const { d, t } = editor
-  if (d.raw !== undefined && !d.provider) return <RawBody editor={editor} />
-  const { params: p } = d
-  const on = t('开', 'on'),
-    off = t('关', 'off')
-  const thinking = p.effort || (p.thinking === 'on' ? on : p.thinking === 'off' ? off : t('默认', 'default'))
-  const omit = omitDefaultTemperature(d)
+  const dialog = React.useRef<HTMLDialogElement>(null)
+  const [base] = React.useState(d)
+  const [draft, setDraft] = React.useState(d)
+  const [errors, setErrors] = React.useState<Record<string, string>>({})
+  const [revision, reset] = React.useState(0)
+  const [rawError, setRawError] = React.useState('')
+  const field = Object.keys(errors)[0]
+  const problem = field ? { field, message: errors[field] } : parameterProblem(draft, t)
+  const local = {
+    ...editor,
+    d: draft,
+    change(patch: Partial<Draft>) {
+      setRawError('')
+      setDraft((old) => edit(old, patch))
+    },
+    invalid(key: string, message: string) {
+      setErrors((old) => {
+        if ((old[key] ?? '') === message) return old
+        const next = { ...old }
+        if (message) next[key] = message
+        else delete next[key]
+        return next
+      })
+    },
+  }
+  React.useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    focusField(el, problem?.field ?? target)
+    return () => el.close()
+  }, [])
+  function apply(raw: boolean) {
+    if (problem) return focusField(dialog.current!, problem.field)
+    const patches = parameterPatches(base, draft)
+    if (raw) {
+      const current = patches.reduce<Draft>(edit, d)
+      const error = rawProblem(current, editor.rawError)
+      if (error) return setRawError(error)
+      editor.onRaw(current)
+    } else {
+      for (const patch of patches) editor.change(patch)
+    }
+    close()
+  }
+  const title = t('请求参数', 'Request parameters')
   return (
-    <details className="mat-editor-section mat-advanced">
-      <summary>
-        <strong>{t('高级参数', 'Advanced')}</strong>{' '}
-        <small>
-          {t('温度', 'Temp')} {omit ? t('自动省略', 'auto-omitted') : (p.temperature ?? '—')} ·{' '}
-          {t('流式', 'Stream')} {p.stream ? on : off} · {t('思考', 'Reasoning')} {thinking}
-        </small>
-      </summary>
-      {omit && (
-        <small>
-          {t(
-            '当前模型或思考模式可能拒绝默认温度，已省略。重新填写即可强制发送。',
-            'The model or reasoning mode may reject the preset temperature. Re-enter it to send explicitly.',
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      className="mat-param-drawer"
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        close()
+      }}
+    >
+      <div className="mat-editor-bar mat-param-head">
+        <strong>{title}</strong>
+        <span className="mat-editor-gap" />
+        <button
+          type="button"
+          onClick={() => {
+            const { params, timeout } = defaults()
+            local.change({ params, timeout })
+            reset((r) => r + 1)
+          }}
+        >
+          {t('恢复默认参数', 'Reset parameters')}
+        </button>
+        <button type="button" aria-label={t('关闭', 'Close')} title={t('关闭', 'Close')} onClick={close}>
+          ×
+        </button>
+      </div>
+      <div className="mat-param-content">
+        <Form editor={local} key={revision} />
+        {!d.provider && <Network editor={local} />}
+      </div>
+      <div className="mat-param-foot">
+        {problem ? (
+          <button
+            type="button"
+            className="mat-editor-error"
+            onClick={() => focusField(dialog.current!, problem.field)}
+          >
+            {problem.message} ↗
+          </button>
+        ) : (
+          rawError && (
+            <small className="mat-editor-error" role="alert">
+              {rawError}
+            </small>
+          )
+        )}
+        <div className="mat-editor-bar">
+          {!d.provider && editor.allowRaw !== false && (
+            <button type="button" onClick={() => apply(true)}>
+              {t('应用并编辑原始请求体', 'Apply & edit raw body')}
+            </button>
           )}
-        </small>
+          <span className="mat-editor-gap" />
+          <button type="button" onClick={close}>
+            {t('取消', 'Cancel')}
+          </button>
+          <button type="button" className="primary" onClick={() => apply(false)}>
+            {t('应用', 'Apply')}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+function ParameterStrip({ editor }: { editor: Props }) {
+  const { d, t } = editor
+  const [localOpen, setOpen] = React.useState(false)
+  const open = editor.open ?? localOpen
+  const [target, setTarget] = React.useState('temperature')
+  const problem = parameterProblem(d, t)
+  useValidation('parameterIssue', problem?.message ?? '', editor.invalid)
+  const values = parameterValues(d, t)
+  const fields = [
+    ['temperature', t('温度', 'Temp')],
+    ['maxTokens', t('最大输出', 'Max output')],
+    [d.provider ? 'effort' : 'thinking', t('思考', 'Reasoning')],
+    ['timeout', t('超时', 'Timeout')],
+  ]
+  function toggle(open: boolean, name = 'temperature') {
+    setTarget(name)
+    if (editor.open === undefined) setOpen(open)
+    editor.onOpenChange?.(open)
+  }
+  return (
+    <div className="mat-advanced">
+      <div className="mat-param-strip">
+        {fields.map(([name, label], i) => (
+          <button
+            key={name}
+            type="button"
+            aria-haspopup="dialog"
+            title={`${label} · ${values[i]}`}
+            onClick={() => toggle(true, name)}
+          >
+            {label} <b>{values[i]}</b>
+          </button>
+        ))}
+        {problem && (
+          <button
+            type="button"
+            className="mat-editor-error"
+            aria-haspopup="dialog"
+            onClick={() => toggle(true, problem.field)}
+          >
+            {problem.message} ↗
+          </button>
+        )}
+      </div>
+      {open && <ParameterDrawer editor={editor} target={target} close={() => toggle(false)} />}
+    </div>
+  )
+}
+
+export function Advanced(editor: Props) {
+  return (
+    <>
+      <style>{css}</style>
+      {editor.d.raw !== undefined && !editor.d.provider ? (
+        <RawBody editor={editor} />
+      ) : (
+        <ParameterStrip editor={editor} />
       )}
-      <Form editor={editor} />
-    </details>
+    </>
   )
 }

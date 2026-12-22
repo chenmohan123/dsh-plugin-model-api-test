@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { defaults } from '../../src/shared/defaults.ts'
+import { reasoningView, streamProgress, type StreamView } from '../../src/client/reasoning.ts'
 
 test('direct requests are independent and never follow redirects, retry or echo credentials', async (t) => {
   const { run } = await import('../../src/host/run.ts')
@@ -47,6 +48,8 @@ test('direct requests are independent and never follow redirects, retry or echo 
   assert.equal(calls[0].auth, undefined)
   assert.equal(calls[0].url, '/v1/chat/completions')
   assert.equal(calls[0].body.temperature, 0)
+  assert.deepEqual(calls[0].body.stream_options, { include_usage: true })
+  assert.deepEqual(result.request?.body.stream_options, { include_usage: true })
   assert.equal(result.text, 'OK')
   assert.equal(result.status, 'success')
   assert.equal(result.requestId, 'test-id')
@@ -62,6 +65,64 @@ test('direct requests are independent and never follow redirects, retry or echo 
   const redir = await run({}, { ...draft, model: 'redirect' }, signal, () => {})
   assert.equal(redir.http, 307)
   assert.equal(calls.length, 3)
+})
+
+test('streamed reasoning opens before visible text and folds before the usage trailer; JSON stays folded', async (t) => {
+  const { run } = await import('../../src/host/run.ts')
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith('/plain/')) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content: 'OK', reasoning_content: 'summary' }, finish_reason: 'stop' }],
+        }),
+      )
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    for (const delta of [
+      { reasoning_content: 'sum' },
+      { content: '  ' },
+      { reasoning_content: 'mary' },
+      { content: 'OK' },
+    ]) {
+      res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`)
+    }
+    res.end(
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"total_tokens":11}}\n\ndata: [DONE]\n\n',
+    )
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const draft = { ...defaults(), url: `http://127.0.0.1:${address.port}/v1`, model: 'example' }
+  const states: (boolean | undefined)[] = []
+  let view: StreamView = { text: '', reasoning: '', events: '' }
+  const result = await run({}, draft, AbortSignal.timeout(3000), (piece) => {
+    view = streamProgress(view, piece, Date.now())
+    if (piece.type !== 'raw') states.push(reasoningView(view, Date.now())?.expanded)
+  })
+  assert.deepEqual(states, [true, true, true, false])
+  const final = reasoningView({ ...view, outcome: result }, Date.now())
+  assert.equal(result.usage.total, 11)
+  assert.equal(final?.content, 'summary')
+  assert.equal(final?.expanded, false)
+  assert.ok(result.answer !== undefined && result.first !== undefined)
+  assert.equal(final?.elapsed, result.answer - result.first)
+  const single = await run(
+    {},
+    { ...draft, url: `http://127.0.0.1:${address.port}/plain`, params: { stream: false } },
+    AbortSignal.timeout(3000),
+    () => {},
+  )
+  const summary = reasoningView({ text: '', reasoning: '', events: '', outcome: single }, Date.now())
+  assert.equal(summary?.content, 'summary')
+  assert.equal(summary?.expanded, false)
+  assert.equal(summary?.elapsed, undefined)
 })
 
 test('DSH one-shot call has no session, merges disjoint cache counts and reports model failure', async () => {
@@ -86,7 +147,13 @@ test('DSH one-shot call has no session, merges disjoint cache counts and reports
     },
   }
   const d = { ...defaults(), provider: 'routing', model: 'a' }
-  const r = await run(ctx, d, AbortSignal.timeout(2000), () => {})
+  let view: StreamView = { text: '', reasoning: '', events: '' }
+  const phases: string[] = []
+  const r = await run(ctx, d, AbortSignal.timeout(2000), (piece) => {
+    view = streamProgress(view, piece, Date.now())
+    phases.push(reasoningView(view, Date.now())?.phase ?? 'none')
+  })
+  assert.deepEqual(phases, ['thinking', 'complete'])
   assert.equal(r.text, 'done')
   assert.equal(r.reasoning, 'a')
   assert.equal(r.usage.input, 8)
@@ -131,6 +198,11 @@ test('owner routes validate input, publish ordered events and cleanly unload', a
     )
   }
   assert.equal((await call('run', {})).status, 400)
+  const preview = await call('preview', {
+    draft: { ...defaults(), model: 'demo', url: 'https://example.test' },
+  })
+  assert.equal(preview.status, 200)
+  assert.deepEqual((await preview.json()).body.stream_options, { include_usage: true })
   const result = await call('run', {
     id: 'a',
     draft: { ...defaults(), provider: 'sample', model: 'the-model' },

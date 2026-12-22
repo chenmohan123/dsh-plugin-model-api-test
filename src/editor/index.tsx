@@ -1,9 +1,8 @@
 import * as React from 'react'
-import { defaults } from '../shared/defaults.ts'
+import { defaultUser } from '../shared/defaults.ts'
 import type { Photo, PromptProps, Translate } from '../shared/types.ts'
-import { EditorDialog, TextEditor, useSyntax, useValidation } from './TextEditor.tsx'
+import { EditorDialog, TextEditor, usePromptSyntax, useValidation } from './TextEditor.tsx'
 import { photoLimit, photoPatch, readPhoto } from './photos.ts'
-import css from './editor.css'
 
 export { Advanced } from './Advanced.tsx'
 export { JsonView } from './TextEditor.tsx'
@@ -101,8 +100,8 @@ function PhotoList({
   )
 }
 
-export function PromptEditor(props: PromptProps) {
-  const { d, en, change, invalid, t } = props
+export function PromptEditor(props: PromptProps & { tools?: React.ReactNode }) {
+  const { d, en, change, invalid, t, tools } = props
   const current = React.useRef(props)
   const input = React.useRef<HTMLInputElement>(null)
   const upload = React.useRef<AbortController | null>(null)
@@ -110,14 +109,18 @@ export function PromptEditor(props: PromptProps) {
   const [dragging, setDragging] = React.useState(false)
   const [notice, setNotice] = React.useState('')
   const [system, setSystem] = React.useState(!!d.system)
+  React.useEffect(() => {
+    if (d.system) setSystem(true)
+  }, [d.system, d.systemMode])
+  const length = React.useMemo(() => Array.from(d.user).length, [d.user])
   const managed = !!d.provider
   const unsupported = t(
     '通过 DSH 调用时不能发送图片，请移除图片或转为直连。',
     'DSH routes cannot send images. Remove them or switch to direct API.',
   )
   const problem = managed && d.images.length ? unsupported : limitMessage(photoLimit(d.images, d.protocol), t)
-  const userError = useSyntax(d.user, t, d.userMode === 'json' && !!d.user)
-  const systemError = useSyntax(d.system, t, d.systemMode === 'json' && !!d.system)
+  const userError = usePromptSyntax(d.user, t, d.raw === undefined && d.userMode === 'json')
+  const systemError = usePromptSyntax(d.system, t, d.raw === undefined && d.systemMode === 'json')
   const userLabel = t('用户提示词', 'User prompt'),
     systemLabel = t('系统提示词', 'System prompt')
   const reading = t('正在读取图片…', 'Reading images…')
@@ -193,7 +196,6 @@ export function PromptEditor(props: PromptProps) {
         void add([...e.clipboardData.files])
       }}
     >
-      <style>{css}</style>
       <TextEditor
         t={t}
         label={userLabel}
@@ -209,14 +211,20 @@ export function PromptEditor(props: PromptProps) {
             : t('输入提示词，或拖入、粘贴图片', 'Enter a prompt or drop or paste images')
         }
         actions={
-          !d.user.trim() && (
-            <button type="button" onClick={() => change({ user: defaults(en).user, userMode: 'text' })}>
-              {t('恢复默认提示词', 'Restore default')}
-            </button>
-          )
+          <>
+            {!d.user.trim() && (
+              <button
+                type="button"
+                onClick={() => change({ user: defaultUser(d.userMode, en, d.images.length) })}
+              >
+                {t('恢复默认提示词', 'Restore default')}
+              </button>
+            )}
+            {tools}
+          </>
         }
       />
-      <div className="mat-editor-bar">
+      <div className="mat-editor-bar mat-prompt-tools">
         <input
           type="file"
           multiple
@@ -229,18 +237,43 @@ export function PromptEditor(props: PromptProps) {
           }}
         />
         {!managed && (
-          <button type="button" disabled={busy || d.images.length >= 8} onClick={() => input.current?.click()}>
-            {t('＋ 图片', '+ Image')}
+          <button
+            type="button"
+            title={t('添加图片，也可拖放或粘贴', 'Add, drop or paste images')}
+            disabled={busy || d.images.length >= 8}
+            onClick={() => input.current?.click()}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2.5" width="16" height="15" rx="2" />
+              <circle cx="7" cy="7.5" r="1.5" />
+              <path d="M3 16l5-5 2 2 4-5 4 4" />
+            </svg>
+            {t('图片', 'Image')}
             {!!d.images.length && ` · ${d.images.length}/8`}
           </button>
         )}
-        {!managed && <small>{t('可拖放或粘贴', 'Drop or paste')}</small>}
-        <span className="mat-editor-gap" />
-        <button type="button" aria-expanded={system} onClick={() => setSystem(!system)}>
+        <button
+          type="button"
+          aria-expanded={system}
+          aria-invalid={!system && !!systemError}
+          onClick={() => setSystem(!system)}
+        >
           {system ? '▾ ' : '▸ '}
           {systemLabel}
           {!system && d.system && (systemError ? ' !' : ' •')}
         </button>
+        <span className="mat-editor-gap" />
+        <small>
+          {length} {t('字', 'chars')}
+        </small>
       </div>
       {busy && <progress aria-label={reading} />}
       {(problem || notice) && (

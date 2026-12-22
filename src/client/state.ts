@@ -12,10 +12,12 @@ import type {
 } from '../shared/types.ts'
 import { privateHeader, sensitive } from '../shared/credentials.ts'
 import { defaults } from '../shared/defaults.ts'
+import { promptIssue } from '../editor/json.ts'
 import { maskUrl, savedDraft } from '../shared/jobs.ts'
 import { buildRequest } from '../protocols/request.ts'
 import { isObject } from '../protocols/encode/input.ts'
 import { omitDefaultTemperature } from '../protocols/encode/params.ts'
+import type { Reading, StreamView } from './reasoning.ts'
 
 export const protocols: Record<Protocol, string> = {
   chat: 'OpenAI Chat Completions',
@@ -53,14 +55,13 @@ export function sendShortcut(
     event.key === 'Enter'
   )
 }
-export interface Row {
+export interface Row extends StreamView {
   id: string
   target: string
   label: string
+  modelName?: string
   address: string
-  text: string
-  reasoning: string
-  events: string
+  reading?: Reading
   start?: number
   outcome?: Outcome
   probe?: Probe
@@ -204,14 +205,30 @@ export function promptOnly(d: Prompt) {
   const { system, user, systemMode, userMode } = d
   return { system, user, systemMode, userMode }
 }
-export function validatePrompt(d: Draft) {
+export function refreshDraft(old: Draft, next: Library, en: boolean): Draft {
+  if (!old.connectionId && !old.modelId) return old
+  const c = next.connections.find((x) => x.id === old.connectionId)
+  const m = next.models.find((x) => x.id === old.modelId)
+  // A local URL edit does not change the stored record. An unrelated template save must not undo it.
+  if (
+    (old.connectionId && !c) ||
+    (old.modelId && !m) ||
+    old.connectionVersion !== c?.recordVersion ||
+    old.modelVersion !== m?.recordVersion ||
+    (c && c.url !== old.url && (!old.connectionVersion || old.stored)) ||
+    (m && (m.provider !== old.provider || m.connectionId !== old.connectionId || m.model !== old.model))
+  )
+    return { ...defaults(en), ...promptOnly(old), images: old.images }
+  return { ...old, revision: next.revision, stored: old.stored && !!c?.hasKey }
+}
+export function validatePrompt(d: Draft, t: Translate = (zh, en) => `${zh} / ${en}`) {
   if (!d.model.trim()) throw Error('请填写模型名 / Enter a model ID')
   if (!d.provider && !d.url.trim()) throw Error('请填写接口地址 / Enter an API URL')
   if (d.raw === undefined) {
     if (!d.user.trim() && !d.images.length)
       throw Error('请填写用户提示词或添加图片 / Enter a prompt or add images')
-    for (const key of ['user', 'system'] as const)
-      if (d[`${key}Mode`] === 'json' && d[key].trim()) JSON.parse(d[key])
+    const issue = promptIssue(d, t)
+    if (issue) throw Error(issue.message)
   }
   if (d.provider && (d.images.length || d.raw !== undefined || !d.params.stream))
     throw Error('当前输入需要使用直连 / Use direct API for this input')

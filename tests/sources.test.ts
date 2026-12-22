@@ -4,13 +4,12 @@ import type { Library, SavedConnection, SavedModel } from '../src/shared/types.t
 import { defaults } from '../src/shared/defaults.ts'
 import { connectionDraft, savedDraft } from '../src/shared/jobs.ts'
 import { resolveTarget, sendShortcut } from '../src/client/state.ts'
+import { filterGroups, modelGroups, treeEnterTarget, treeKey } from '../src/client/consoleState.ts'
 import {
   connectionLabel,
   currentSource,
-  filterOptions,
+  modelHeading,
   modelLabel,
-  moveCursor,
-  pickerKey,
   pickerOptions,
   sourceLabel,
 } from '../src/client/sources.ts'
@@ -52,9 +51,15 @@ test('saved presets with the same name and source stay distinct in comparisons, 
     models.map((m) => modelLabel(m, shared)),
     ['演示模型 · demo-v2 #1 · 开发环境', '演示模型 · other · 开发环境', '演示模型 · demo-v2 #2 · 开发环境'],
   )
-  const rows = pickerOptions(shared, [], (zh) => zh).filter((item) => item.group === 'saved')
+  const rows = pickerOptions(shared, []).filter((item) => item.group === 'saved')
   assert.equal(new Set(rows.map((r) => r.name)).size, 3)
-  assert.equal(filterOptions(rows, 'other 开发环境')[0].id, 'm2')
+  assert.equal(
+    filterGroups(
+      modelGroups(shared, [], (zh) => zh),
+      'other 开发环境',
+    )[0].items[0].id,
+    'm2',
+  )
   const routes = models.map((m) => ({ ...m, connectionId: undefined, provider: 'cloud' }))
   const managed = { ...lib, models: routes }
   assert.equal(modelLabel(routes[1], managed), '演示模型 · other · DSH · cloud')
@@ -130,24 +135,22 @@ const library = {
   models: [saved, { ...saved, id: 'm2', name: '示例', model: 'other' }],
 }
 
-test('picker groups and searches by alias, connection and model ID without indexing hidden endpoint data', () => {
-  const options = pickerOptions(library, catalog, (zh) => zh)
+test('the grouped library searches by alias, connection and model ID without indexing hidden endpoint data', () => {
+  const groups = modelGroups(library, catalog, (zh) => zh)
   assert.deepEqual(
-    options.map(({ group, name, source }) => [group, name, source]),
+    groups.map((g) => [g.label, g.items.map((m) => m.name)]),
     [
-      ['temporary', '临时连接', ''],
-      ['saved', '演示模型', '开发环境'],
-      ['saved', '示例', '开发环境'],
-      ['dsh', 'Demo', 'DSH · cloud'],
+      ['开发环境', ['演示模型', '示例']],
+      ['DSH · cloud', ['Demo']],
     ],
   )
-  const matches = (query: string) => filterOptions(options, query).map((item) => item.id)
+  const matches = (query: string) => filterGroups(groups, query).flatMap((g) => g.items.map((item) => item.id))
   assert.deepEqual(matches('  开发   DEMO '), ['m1'])
   assert.deepEqual(matches('示例'), ['m2'])
   assert.deepEqual(matches('demo-v2'), ['m1', 'dsh:["cloud","demo-v2"]'])
   assert.deepEqual(matches('cloud'), ['dsh:["cloud","demo-v2"]'])
   assert.deepEqual(matches('private'), [])
-  assert.deepEqual(matches('   '), ['', 'm1', 'm2', 'dsh:["cloud","demo-v2"]'])
+  assert.deepEqual(matches('   '), ['m1', 'm2', 'dsh:["cloud","demo-v2"]'])
 })
 
 test('long pickers resolve duplicate connections without rescanning the full library per model', () => {
@@ -161,8 +164,8 @@ test('long pickers resolve duplicate connections without rescanning the full lib
     },
   }))
   const models = connections.map((c, i) => ({ ...saved, id: `m${i}`, connectionId: c.id }))
-  const options = pickerOptions({ ...lib, connections, models }, [], (_, en) => en)
-  assert.equal(options[0].name, 'Temporary connection')
+  const options = pickerOptions({ ...lib, connections, models }, [])
+  assert.equal(options.length, 100)
   assert.equal(options.at(-1)?.source, 'API · one.example:8443 #100')
   assert.ok(reads <= 5 * connections.length, `read ${reads} names for ${connections.length} connections`)
 })
@@ -171,44 +174,95 @@ test('picker distinguishes a new model on a shared connection from a temporary c
   const temporary = defaults()
   const draft = connectionDraft(temporary, library, connection)
   assert.equal(currentSource(temporary, library).id, '')
-  assert.deepEqual(currentSource(draft, library), { id: undefined, source: '开发环境', count: 2 })
+  assert.deepEqual(currentSource(draft, library), { id: undefined, source: '开发环境' })
   assert.deepEqual(currentSource(savedDraft(draft, library, 'm1'), library), {
     id: 'm1',
     source: '开发环境',
-    count: 2,
   })
   const managed = resolveTarget('dsh:["cloud","demo-v2"]', draft, library, catalog)
   assert.deepEqual(currentSource(managed, library), {
     id: 'dsh:["cloud","demo-v2"]',
     source: 'DSH · cloud',
-    count: undefined,
   })
   assert.equal(currentSource({ ...managed, modelId: 'saved-route' }, library).id, 'saved-route')
 })
 
-test('picker keys preserve IME composition and only block panel shortcuts while open', () => {
-  const enter = { key: 'Enter', ctrlKey: false, metaKey: false, isComposing: false, repeat: false }
-  assert.equal(pickerKey(enter, false), 'open')
-  assert.equal(pickerKey(enter, true), 'select')
-  assert.equal(pickerKey({ ...enter, isComposing: true }, true), undefined)
-  assert.equal(pickerKey({ ...enter, repeat: true }, true), 'block')
-  for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
-    const event = { ...enter, ...modifier, defaultPrevented: false }
-    assert.equal(pickerKey(event, true), 'block')
-    assert.equal(pickerKey(event, false), undefined)
-    assert.equal(sendShortcut(event, false), true)
+test('the active source does not enumerate sibling models to display a connection', () => {
+  const draft = savedDraft(defaults(), library, 'm1')
+  const snapshot = {
+    ...library,
+    get models(): SavedModel[] {
+      throw Error('unexpected model scan')
+    },
   }
-  assert.equal(pickerKey({ ...enter, key: 'Escape' }, true), 'close')
-  assert.equal(pickerKey({ ...enter, key: 'ArrowDown' }, true), 'next')
-  assert.equal(pickerKey({ ...enter, key: 'ArrowUp' }, true), 'previous')
-  assert.equal(pickerKey({ ...enter, key: 'Tab' }, true), undefined)
+  assert.deepEqual(currentSource(draft, snapshot), { id: 'm1', source: '开发环境' })
 })
 
-test('keyboard movement wraps within filtered results and never selects a hidden option', () => {
-  const options = pickerOptions(library, catalog, (zh) => zh)
-  const matches = filterOptions(options, '开发')
-  assert.equal(moveCursor(matches, 1, 'next'), 'm1')
-  assert.equal(moveCursor(matches, 0, 'previous'), 'm2')
-  assert.equal(moveCursor(options, 1, 'previous'), '')
-  assert.equal(moveCursor([], 0, 'next'), undefined)
+test('the header keeps the active identity for saved, DSH, temporary and shared drafts without another options list', () => {
+  const zh = (z: string) => z
+  const temp = defaults()
+  assert.equal(modelHeading(temp, library, catalog, zh).name, '临时连接')
+  assert.equal(modelHeading({ ...temp, model: 'custom' }, library, catalog, zh).name, 'custom')
+  const shared = connectionDraft(temp, library, connection)
+  assert.equal(modelHeading(shared, library, catalog, zh).name, '共享连接 · 新模型')
+  const preset = modelHeading(savedDraft(shared, library, 'm1'), library, catalog, zh)
+  assert.equal(preset.name, '演示模型')
+  assert.equal(preset.source, '开发环境')
+  const managed = modelHeading(
+    resolveTarget('dsh:["cloud","demo-v2"]', shared, library, catalog),
+    library,
+    catalog,
+    zh,
+  )
+  assert.equal(managed.name, 'Demo')
+  assert.equal(managed.source, 'DSH · cloud')
+  assert.doesNotMatch(
+    JSON.stringify([
+      managed,
+      preset,
+      modelHeading({ ...temp, model: 'Bearer private-token' }, library, catalog, zh),
+    ]),
+    /private|password|Bearer/,
+  )
+})
+
+test('library keys preserve IME and prevent modified or repeated Enter from choosing a model', () => {
+  const enter = { key: 'Enter', ctrlKey: false, metaKey: false, isComposing: false, repeat: false }
+  assert.equal(treeKey(enter, true, false), 'select')
+  assert.equal(treeKey(enter, true, true), 'select')
+  assert.equal(treeKey(enter, false, false), undefined)
+  assert.equal(treeKey({ ...enter, isComposing: true }, true, true), undefined)
+  assert.equal(treeKey({ ...enter, repeat: true }, true, true), 'block')
+  for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+    const event = { ...enter, ...modifier, defaultPrevented: false }
+    assert.equal(treeKey(event, true, false), 'block')
+    assert.equal(treeKey(event, false, true), 'block')
+    assert.equal(sendShortcut(event, true), false)
+    assert.equal(sendShortcut(event, false), true)
+  }
+  assert.equal(treeKey({ ...enter, key: 'Escape' }, true, true), 'clear')
+  assert.equal(treeKey({ ...enter, key: 'Escape' }, true, false), undefined)
+  assert.equal(treeKey({ ...enter, key: 'ArrowDown' }, true, true), 'next')
+  assert.equal(treeKey({ ...enter, key: 'ArrowUp' }, false, true), 'previous')
+  assert.equal(treeKey({ ...enter, key: 'Tab' }, true, true), undefined)
+})
+
+test('Enter keeps the visible active model when search is empty and chooses a filtered first match otherwise', () => {
+  assert.equal(treeEnterTarget(false, false, 'm2', 'm1'), 'm2')
+  assert.equal(treeEnterTarget(false, false, undefined, 'm1'), undefined)
+  assert.equal(treeEnterTarget(false, true, 'm2', 'm1'), 'm1')
+  assert.equal(treeEnterTarget(false, true, undefined, undefined), undefined)
+  assert.equal(treeEnterTarget(true, false, 'm2', 'm1'), 'm1')
+})
+
+test('the library keeps manual entry separate from the searchable saved and managed rows', () => {
+  const rows = pickerOptions(library, catalog)
+  assert.deepEqual(
+    rows.map((item) => item.id),
+    ['m1', 'm2', 'dsh:["cloud","demo-v2"]'],
+  )
+  assert.deepEqual(
+    pickerOptions(lib, []).map((item) => item.id),
+    ['m1'],
+  )
 })

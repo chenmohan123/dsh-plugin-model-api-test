@@ -8,6 +8,15 @@ function limit(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
 }
 
+// Providers can split fields between the deployed model and model_info. An invalid
+// value must not suppress a valid limit in a different field or at the other level.
+function modelLimit(row: Dict, ...fields: string[]) {
+  for (const field of fields) {
+    const value = limit(row[field]) ?? limit(row.model_info?.[field])
+    if (value !== undefined) return value
+  }
+}
+
 function supported(value: unknown) {
   if (value && typeof value === 'object' && 'supported' in value) value = value.supported
   return typeof value === 'boolean' ? value : undefined
@@ -63,20 +72,17 @@ export function modelInfo(row: Dict | null): ModelInfo | undefined {
   const modalities = strings(
     row.inference_metadata?.request_modality ?? row.architecture?.input_modalities ?? row.input_modalities,
   )
-  const limits = row.model_info ?? row
   return {
     id,
     source: 'api',
     name: text(row.display_name) ?? text(row.name),
     provider: text(row.provider) ?? text(row.owned_by),
-    context: limit(limits.context_window ?? limits.context_length),
-    maxInput: limit(limits.max_input_tokens),
-    maxOutput: limit(
-      limits.max_output_tokens ??
-        limits.max_completion_tokens ??
-        limits.max_tokens ??
-        row.top_provider?.max_completion_tokens,
-    ),
+    context: modelLimit(row, 'max_model_len', 'context_window', 'context_length', 'max_context_length'),
+    maxPositionEmbeddings: modelLimit(row, 'max_position_embeddings'),
+    maxInput: modelLimit(row, 'max_input_tokens'),
+    maxOutput:
+      modelLimit(row, 'max_output_tokens', 'max_completion_tokens', 'max_tokens') ??
+      limit(row.top_provider?.max_completion_tokens),
     vision:
       supported(caps?.image_input ?? caps?.vision ?? row.vision ?? row.supports_vision) ??
       (features.has('VU') || modalities.some((m) => m.toLowerCase() === 'image') || undefined),

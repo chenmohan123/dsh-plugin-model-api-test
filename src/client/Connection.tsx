@@ -1,10 +1,22 @@
 import * as React from 'react'
 import { inferProtocol } from '../protocols/request.ts'
-import { saveAddress } from './save.ts'
-import { defaults } from '../shared/defaults.ts'
-import { promptOnly, protocols, resolveTarget } from './state.ts'
-import { currentSource, displayName } from './sources.ts'
+import { connectionDraft } from '../shared/jobs.ts'
+import {
+  routeSummary,
+  insecureHttp,
+  presetSelected,
+  presetDraft,
+  modelActionHint,
+  urlPatch,
+  type PresetId,
+} from './routeSummary.ts'
+import { manualDraft } from './consoleState.ts'
+import { protocols } from './state.ts'
+import { modelHeading } from './sources.ts'
 import { ModelPicker } from './ModelPicker.tsx'
+import type { ContextBadge } from './contextWindow.ts'
+import { ToolbarMenu } from './ToolbarMenu.tsx'
+import { Glyph } from './Console.tsx'
 import type { Draft, ModelInfo, Protocol, Translate, Library } from '../shared/types.ts'
 
 interface Props {
@@ -13,7 +25,10 @@ interface Props {
   lib: Library
   catalog: ModelInfo[]
   models: ModelInfo[]
+  capacity?: ContextBadge
+  openModels?: () => void
   waiting: boolean
+  busy?: boolean
   load: (d: Draft) => void
   change: (patch: Partial<Draft>) => void
   save: () => void
@@ -27,7 +42,10 @@ export function ConnectionBar({
   lib,
   catalog,
   models,
+  capacity,
+  openModels,
   waiting,
+  busy,
   load,
   change,
   save,
@@ -37,34 +55,33 @@ export function ConnectionBar({
 }: Props) {
   const [visible, setVisible] = React.useState(false),
     [expanded, setExpanded] = React.useState(false)
-  const [manual, setManual] = React.useState(false)
+  const [manual, setManual] = React.useState(() => presetSelected(d))
   const listId = React.useId()
-  const info = lib.models.find((m) => m.id === d.modelId)
-  const { id: selected, source, count } = currentSource(d, lib)
-  const sharedDraft = !!d.connectionId && !d.modelId
-  const summary = !!d.provider || (!!info && !expanded)
-  const reset = () => ({ ...defaults(), ...promptOnly(d), images: d.images })
-  const pick = (id: string) => {
-    setManual(false)
-    setExpanded(false)
-    setVisible(false)
-    load(id ? resolveTarget(id, d, lib, catalog) : reset())
+  const { id: selected, source, name, saved } = modelHeading(d, lib, catalog, t)
+  const connection = lib.connections.find((c) => c.id === d.connectionId)
+  const route = React.useMemo(() => routeSummary(d), [d])
+  const title = d.provider
+    ? t('模型信息', 'Model info')
+    : expanded
+      ? t('收起', 'Collapse')
+      : t('编辑连接', 'Edit connection')
+  const saveTitle = t('保存模型', 'Save model')
+  const more = t('更多操作', 'More actions')
+  const actionHint = modelActionHint(d, waiting, t)
+  const presetLabels: Record<PresetId, string> = {
+    openai: 'OpenAI Chat',
+    responses: 'OpenAI Responses',
+    anthropic: 'Anthropic',
+    dashscope: t('百炼原生 · 北京', 'DashScope · Beijing'),
+    bailian: t('百炼兼容 · 北京', 'Bailian Chat · Beijing'),
+    local: 'Ollama · localhost',
   }
-  const preset = (id: string) => {
-    const presets: Record<string, [Protocol, string]> = {
-      openai: ['chat', 'https://api.openai.com/v1'],
-      responses: ['responses', 'https://api.openai.com/v1'],
-      anthropic: ['messages', 'https://api.anthropic.com'],
-      dashscope: ['dashscope', 'https://dashscope.aliyuncs.com/api/v1'],
-      bailian: ['chat', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
-      local: ['chat', 'http://localhost:11434/v1'],
-    }
-    if (!presets[id]) return
-    const [protocol, url] = presets[id]
+  const summary = !!d.provider || (saved && !expanded)
+  const preset = (id: PresetId) => {
     setManual(true)
     setExpanded(true)
     setVisible(false)
-    load({ ...reset(), protocol, url })
+    load(presetDraft(d, id))
   }
   const hint =
     d.protocol === 'messages'
@@ -74,56 +91,123 @@ export function ConnectionBar({
         : 'https://example.com/v1'
   const inferred = inferProtocol(d.url)
   return (
-    <section className="mat-card mat-connection">
+    <fieldset disabled={busy} className="mat-connection">
       <div className="mat-line mat-sourceRow">
-        <ModelPicker t={t} lib={lib} catalog={catalog} model={d.model} selected={selected} pick={pick} />
-        {d.provider ? (
-          <button onClick={() => load({ ...reset(), model: d.model })}>
-            {t('转为直连草稿', 'Use direct API')}
-          </button>
-        ) : info ? (
-          <button onClick={() => setExpanded(!expanded)}>
-            {expanded ? t('收起', 'Collapse') : t('编辑连接', 'Edit connection')}
+        <ModelPicker
+          busy={busy}
+          subtitle={[source, !d.provider && source && protocols[d.protocol]].filter(Boolean).join(' · ')}
+          t={t}
+          name={name}
+          capacity={capacity}
+          open={openModels}
+        />
+        {d.provider || saved ? (
+          <button
+            title={title}
+            aria-label={title}
+            className="mat-routeIcon"
+            disabled={!!d.provider && !!actionHint}
+            onClick={() => (d.provider ? discover(true) : setExpanded(!expanded))}
+          >
+            <Icon
+              path={
+                d.provider
+                  ? 'M12 16v-5m0-3v-1M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0'
+                  : expanded
+                    ? 'm5 15 7-7 7 7'
+                    : 'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4'
+              }
+            />
           </button>
         ) : (
-          <select
-            className="mat-fit"
-            aria-label={t('服务商预设', 'Presets')}
-            value=""
-            onChange={(e) => preset(e.target.value)}
+          <ToolbarMenu
+            label={t('服务商预设', 'Presets')}
+            triggerClass="mat-presets"
+            trigger={
+              <>
+                {t('预设', 'Presets')}
+                <Glyph name="caret" size={14} />
+              </>
+            }
+            align="end"
+            disabled={busy}
           >
-            <option value="">{t('服务商预设', 'Presets')}</option>
-            <option value="openai">OpenAI Chat</option>
-            <option value="responses">OpenAI Responses</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="dashscope">{t('百炼原生 · 北京', 'DashScope · Beijing')}</option>
-            <option value="bailian">{t('百炼兼容 · 北京', 'Bailian Chat · Beijing')}</option>
-            <option value="local">Ollama · localhost</option>
-          </select>
+            {(Object.keys(presetLabels) as PresetId[]).map((id) => (
+              <button key={id} type="button" role="menuitem" tabIndex={-1} onClick={() => preset(id)}>
+                <Glyph name={id === 'local' ? 'server' : 'cloud'} />
+                {presetLabels[id]}
+              </button>
+            ))}
+          </ToolbarMenu>
         )}
-        <button onClick={save}>{t('保存模型', 'Save model')}</button>
-      </div>
-      {(source || summary || sharedDraft) && (
-        <div className="mat-line">
-          <div className="mat-route">
-            <strong>{source}</strong>
-            {count !== undefined && (
-              <small className="mat-routeCount">
-                {t(`关联 ${count} 个模型`, `${count} linked ${count === 1 ? 'model' : 'models'}`)}
-              </small>
-            )}
-            {summary && <small>{displayName(d.model)}</small>}
-            {!d.provider && <small>{saveAddress(d.url, d)}</small>}
+        <button className="mat-routeIcon" onClick={save} title={saveTitle} aria-label={saveTitle}>
+          <Icon path="M4 3h12l5 5v13H4zM8 3v6h8V3M8 21v-8h9v8" />
+        </button>
+        <ToolbarMenu
+          label={more}
+          triggerClass="mat-routeIcon mat-more"
+          trigger={<Glyph name="more" size={18} />}
+          align="end"
+          disabled={busy}
+          hint={actionHint}
+          layoutKey={selected}
+        >
+          <div role="group" aria-label={t('模型操作', 'Model actions')}>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              disabled={!!actionHint}
+              onClick={() => discover(true)}
+            >
+              <Glyph name="info" />
+              {t('模型信息', 'Model info')}
+            </button>
+            <button type="button" role="menuitem" tabIndex={-1} disabled={!!actionHint} onClick={probe}>
+              <Glyph name="verify" />
+              {t('验证能力', 'Probe')}
+            </button>
           </div>
-          {sharedDraft && (
-            <button onClick={() => pick('')}>{t('切换到临时连接', 'Use temporary connection')}</button>
-          )}
-          {summary && (
-            <div className="mat-actions">
-              <button onClick={() => discover(true)}>{t('模型信息', 'Model info')}</button>
-              <button onClick={probe}>{t('验证能力', 'Probe')}</button>
+          {(connection || d.provider || selected !== '') && (
+            <div role="group" aria-label={t('连接操作', 'Connection actions')}>
+              {connection && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => load(connectionDraft(d, lib, connection))}
+                >
+                  <Glyph name="plus" />
+                  {t('在此连接上添加模型', 'Add model on this connection')}
+                </button>
+              )}
+              {d.provider && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => load({ ...manualDraft(d), model: d.model })}
+                >
+                  <Glyph name="code" />
+                  {t('转为直连草稿', 'Use direct API')}
+                </button>
+              )}
+              {selected !== '' && (
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => load(manualDraft(d))}>
+                  <Glyph name="switch" />
+                  {t('切换到临时连接', 'Use temporary connection')}
+                </button>
+              )}
             </div>
           )}
+        </ToolbarMenu>
+      </div>
+      {(summary || connection) && (
+        <div className="mat-route">
+          {route && <b>{route.method}</b>}
+          <code title={route?.address}>
+            {route?.address ?? t('请检查连接或请求', 'Check connection or request')}
+          </code>
         </div>
       )}
       {!summary && (
@@ -155,7 +239,7 @@ export function ConnectionBar({
                 value={d.url}
                 onChange={(e) => {
                   const url = e.target.value.trim()
-                  change({ url, ...(!manual ? { protocol: inferProtocol(url) ?? d.protocol } : {}) })
+                  change(urlPatch(d, url, manual))
                 }}
               />
             </label>
@@ -165,7 +249,7 @@ export function ConnectionBar({
               {t('路径与协议不一致，请检查', 'Check the endpoint protocol')} · {protocols[inferred]}
             </div>
           )}
-          {d.url.startsWith('http:') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([/:]|$)/i.test(d.url) && (
+          {insecureHttp(d.url) && (
             <small className="mat-warn">
               {t('此连接使用明文 HTTP。', 'This connection uses unencrypted HTTP.')}
             </small>
@@ -189,7 +273,7 @@ export function ConnectionBar({
               </div>
             </label>
             <label>
-              {t('模型名称', 'Model ID')}
+              {t('模型 ID', 'Model ID')}
               <div className="mat-inputAction">
                 <input
                   list={listId}
@@ -211,23 +295,26 @@ export function ConnectionBar({
               </div>
             </label>
           </div>
-          <div className="mat-actions">
-            <small className="mat-clip">
-              {d.protocol === 'messages'
-                ? `max_tokens · ${d.params.maxTokens ?? 1024}`
-                : (!source && saveAddress(d.url, d)) ||
-                  t('支持基础地址或完整调用地址', 'Base URL or full endpoint')}
-            </small>
-            <span className="mat-spacer" />
-            <button onClick={() => discover(true)} disabled={!d.model || waiting}>
-              {t('模型信息', 'Model info')}
-            </button>
-            <button onClick={probe} disabled={!d.model}>
-              {t('验证能力', 'Probe')}
-            </button>
-          </div>
+          {!connection && route && <small>POST {route.address}</small>}
         </>
       )}
-    </section>
+    </fieldset>
+  )
+}
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    >
+      <path d={path} />
+    </svg>
   )
 }

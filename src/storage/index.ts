@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { sameMetadataTarget } from '../shared/connection.ts'
+import { normalizeWindows, setLocalWindow, validWindow } from '../shared/contextWindow.ts'
 import { builtins } from '../shared/defaults.ts'
 import type { Library, LibraryAction, Store } from '../shared/types.ts'
 import { bind, commit, recordVersion, resolve, stale, type Pending } from './credentials.ts'
@@ -43,6 +45,11 @@ function save(state: State, action: Extract<LibraryAction, { op: 'save' }>): Pen
         '请先确认共享连接的变更，或新建独立连接。 / Confirm shared changes or use a separate connection.',
       )
     }
+    // The edited model gets its new metadata below. Siblings still point to the same
+    // connection ID but their old server's capabilities are no longer applicable.
+    if (previous && !sameMetadataTarget(previous, next)) {
+      for (const m of state.models) if (m.connectionId === connectionId) delete m.info
+    }
     upsert(state.connections, next)
   }
   upsert(
@@ -65,6 +72,24 @@ function edit(state: State, action: LibraryAction): Pending | undefined {
   switch (action.op) {
     case 'save':
       return save(state, action)
+    case 'context': {
+      // Reuse the library revision guard, but never resave a live test draft or its connection.
+      const saved = state.models.find((m) => m.id === action.id)
+      if (!saved) throw Error(stale)
+      const { context, localContext } = action
+      if (
+        (context !== undefined && !validWindow(context)) ||
+        (localContext !== null && !validWindow(localContext))
+      )
+        throw Error('上下文窗口须为正整数。 / Context windows must be positive integers.')
+      const info = saved.info?.id === saved.model ? normalizeWindows(saved.info) : { id: saved.model }
+      saved.info = setLocalWindow(
+        context === undefined ? info : { ...info, context },
+        saved.model,
+        localContext ?? undefined,
+      )
+      return
+    }
     case 'import': {
       importData(state, action)
       return
@@ -128,7 +153,12 @@ export async function openStore(ctx: any): Promise<Store> {
     act: (action) =>
       serial(async () => {
         const previous: State = domain.global.get()
-        if (action.revision !== previous.revision) throw new Error(stale)
+        if (action.revision !== previous.revision)
+          throw new Error(
+            action.op === 'context'
+              ? '配置已更改，请重新加载模型库。 / Settings changed. Reload the library.'
+              : stale,
+          )
         const state = structuredClone(previous)
         const pending = edit(state, action)
         const next = parse(stateSchema, { ...state, revision: state.revision + 1 })

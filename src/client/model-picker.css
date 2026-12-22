@@ -1,107 +1,207 @@
 .mat .mat-sourceRow {
-  container-type: inline-size;
-  position: relative;
-}
-.mat .mat-sourceRow:has(.mat-pickerMenu) {
-  z-index: 3;
+  flex-wrap: nowrap;
+  gap: 3px;
 }
 .mat .mat-picker {
-  flex: 1 1 160px;
-  position: relative;
+  flex: 1 1 0;
   min-width: 0;
 }
-.mat .mat-pickerButton {
+.mat .mat-modelIdentity {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  background: var(--soft);
-  border-color: transparent;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.45;
+  padding: 2px 0;
+  background: transparent;
+  border: 1px solid transparent;
 }
-.mat .mat-pickerButton strong {
-  flex: 1;
+.mat .mat-modelIdentity span {
+  min-width: 0;
+}
+.mat .mat-pickerHeading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.mat .mat-pickerHeading strong {
+  min-width: 0;
+  font-size: 14px;
+}
+.mat .mat-pickerHeading .mat-capacity {
+  flex: none;
+  max-width: 50%;
+}
+.mat .mat-modelIdentity svg {
+  flex: none;
+  color: var(--muted);
+}
+.mat .mat-modelIdentity svg:first-child {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 5px;
+  border-radius: 6px;
+}
+.mat .mat-modelIdentity strong,
+.mat .mat-modelIdentity small {
+  display: block;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.mat .mat-pickerButton[aria-expanded='true'] {
-  border-color: var(--accent);
-}
-.mat .mat-pickerButton[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-.mat .mat-pickerMenu {
-  display: flex;
-  flex-direction: column;
+.mat .mat-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
-  position: absolute;
-  top: calc(100% + 5px);
-  left: 0;
-  z-index: 4;
-  width: min(100cqw, max(100%, 410px));
-  max-height: min(385px, var(--picker-space, 55dvh));
-  background: var(--dsw-alias-bg-overlay);
-  border: 1px solid var(--edge);
-  border-radius: 11px;
-  padding: 8px;
-  box-shadow: 0 9px 30px color-mix(in srgb, var(--fg) 12%, transparent);
+  container: connection / inline-size;
+  overflow-wrap: anywhere;
+  font-size: 14px;
 }
-.mat .mat-picker[data-above] .mat-pickerMenu {
-  top: auto;
-  bottom: calc(100% + 5px);
-}
-.mat .mat-pickerMenu > input {
-  flex: none;
-}
-.mat .mat-pickerList {
+.mat .mat-routeIcon {
   position: relative;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.mat .mat-pickerGroup {
-  padding: 8px 8px 4px;
+  display: grid;
+  place-items: center;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
 }
-.mat .mat-pickerList [role='option'] {
+.mat .mat-sourceRow button.mat-routeIcon:focus-visible,
+.mat .mat-sourceRow button.mat-presets:focus-visible {
+  outline: 2px solid var(--mat-focus);
+  outline-offset: 1px;
+}
+.mat .mat-sourceRow button.mat-presets {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 30px;
+  padding: 4px 8px;
+  border-color: var(--edge);
+}
+.mat .mat-sourceRow .mat-more .mat-glyph {
+  stroke-width: 3;
+}
+.mat .mat-sourceRow .mat-toolbarMenu > button:hover:not(:disabled) {
+  background: var(--mat-hover);
+  color: var(--fg);
+}
+.mat .mat-toolbarPopup.mat-connectionMenu {
+  padding: 6px;
+  max-width: min(240px, calc(100vw - 32px));
+}
+.mat .mat-toolbarPopup.mat-connectionMenu:focus-visible {
+  outline: 1px solid var(--mat-focus);
+  outline-offset: 1px;
+}
+.mat .mat-toolbarPopup.mat-connectionMenu button[role='menuitem'] {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-.mat .mat-pickerList [role='option'] > div {
-  flex: 1;
-  min-width: 0;
+  gap: 9px;
+  padding: 6px 12px;
+  min-height: 33px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.mat .mat-pickerList [role='option']:hover {
-  background: var(--soft);
+.mat .mat-connectionMenu button .mat-glyph {
+  color: var(--muted);
 }
-.mat .mat-pickerList [role='option'][data-active='true'] {
-  background: var(--tint);
+.mat .mat-connectionMenu button[role='menuitem']:disabled {
+  color: var(--muted);
+  opacity: 0.62;
+  cursor: not-allowed;
 }
-.mat .mat-pickerCheck,
-.mat .mat-pickerList [aria-selected='true'] strong {
-  color: var(--accent);
+.mat .mat-connectionMenu [role='group'] + [role='group'],
+.mat .mat-menuHint {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--mat-divider);
 }
-.mat .mat-pickerList small,
-.mat .mat-route small {
-  display: block;
+.mat .mat-menuHint {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 12px 4px;
 }
-.mat .mat-route .mat-routeCount {
-  display: inline;
-  margin-left: 8px;
+.mat .mat-connectionMenu[data-hint-first]:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.mat .mat-connectionMenu[data-hint-first] > * {
+  flex: none;
+}
+.mat .mat-connectionMenu[data-hint-first] .mat-menuHint {
+  order: -1;
+  margin: 0 0 5px;
+  padding-block: 4px 8px;
+  border-top: 0;
+  border-bottom: 1px solid var(--mat-divider);
 }
 .mat .mat-route {
-  flex: 1 1 180px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--good);
 }
-@container mat (max-width: 555px) {
-  .mat .mat-picker {
-    flex-basis: 100%;
+.mat .mat-route code {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.mat .mat-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 8px;
+  align-items: end;
+}
+.mat .mat-fields label {
+  font-size: 13px;
+}
+.mat .mat-fields label > :is(input, select, .mat-inputAction) {
+  margin-top: 3px;
+  font-size: 14px;
+}
+.mat .mat-fields :is(input, select, button) {
+  padding: 5px 7px;
+}
+.mat .mat-inputAction {
+  display: flex;
+  gap: 5px;
+}
+.mat .mat-inputAction button {
+  flex: none;
+  font-size: 13px;
+}
+@container connection (max-width:510px) {
+  .mat .mat-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container connection (max-width: 280px) {
+  .mat .mat-sourceRow {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .mat .mat-sourceRow > .mat-picker {
+    flex: 0 0 100%;
+  }
+  .mat .mat-sourceRow button.mat-presets {
+    gap: 6px;
+    padding-inline: 6px;
   }
 }

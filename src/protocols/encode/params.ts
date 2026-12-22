@@ -110,6 +110,11 @@ export function omitDefaultTemperature(d: Draft) {
   )
 }
 
+// Use a protocol-specific default so old presets and parameter resets need no migration.
+export function streamUsage(p: Params) {
+  return p.includeUsage ?? true
+}
+
 export function formParams(d: Draft): Dict {
   const { protocol, params: p } = d
   const out: Dict = {}
@@ -130,10 +135,11 @@ export function formParams(d: Draft): Dict {
     if (protocol === 'responses') throw new Error('Responses 不原生支持 stop，兼容扩展可通过额外 JSON 传入')
     out[protocol === 'messages' ? 'stop_sequences' : 'stop'] = p.stop
   }
-  if (p.includeUsage !== undefined) {
-    if (!p.stream || protocol !== 'chat') throw new Error('仅 Chat 流式请求支持设置流式用量选项')
-    out.stream_options = { include_usage: p.includeUsage }
-  }
+  if (typeof p.includeUsage === 'boolean' && (!p.stream || protocol !== 'chat'))
+    throw new Error('仅 Chat 流式请求支持设置流式用量选项')
+  const usage = streamUsage(p)
+  if (!d.provider && protocol === 'chat' && (p.extra?.stream ?? p.stream) && usage !== 'omit')
+    out.stream_options = { include_usage: usage }
   if (p.tools !== undefined) out.tools = p.tools
   thinking(d, out)
   responseFormat(protocol, p, out)

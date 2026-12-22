@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { sameMetadataTarget } from '../shared/connection.ts'
 import type { LibraryAction } from '../shared/types.ts'
 import { connection, model, parse, template, type State } from './schema.ts'
 
@@ -64,7 +65,17 @@ export function importData(state: State, { data, conflict }: Import) {
     if (new Set(group.map((row) => row.id)).size !== group.length) throw new Error('配置文件包含重复 ID。')
   }
   const included = new Set(input.connections.map((c) => c.id))
+  const previous = new Map(state.connections.map((c) => [c.id, c]))
   const mapped = merge(state.connections, input.connections, 'conn', conflict)
+  if (conflict === 'overwrite') {
+    const changed = new Set<string>()
+    for (const c of state.connections) {
+      const old = previous.get(c.id)
+      if (old && old !== c && !sameMetadataTarget(old, c)) changed.add(c.id)
+    }
+    // Invalidate only old records. The following merge supplies the imported models' own metadata.
+    for (const m of state.models) if (m.connectionId && changed.has(m.connectionId)) delete m.info
+  }
   const models = input.models.flatMap((m) => {
     if (!m.connectionId) return [m]
     // A skipped connection must never silently redirect an imported model to a

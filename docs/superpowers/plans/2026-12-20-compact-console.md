@@ -30,8 +30,8 @@
 
 **Interfaces:** `modelGroups(lib, catalog, t)`, `toggleTarget(ids, id, current)`，`useRuns(t, mode, signature)`，保留 `ConnectionBar` 入口。
 
-- [ ] 聚焦测试 `node --test tests/console.test.ts` 先确认分组、重名、选择和模式保留等行为的缺失。
-- [ ] 实现紧凑桌面导航、分组搜索、多选、手填、原始草稿保护、窄窗输入结果与分模式内存结果。复测后集成。
+- [x] 聚焦测试 `node --test tests/console.test.ts` 先确认分组、重名、选择和模式保留等行为的缺失。
+- [x] 实现紧凑桌面导航、分组搜索、多选、手填、原始草稿保护、窄窗输入结果与分模式内存结果。复测后集成。
 
 ### Task 2: 输入、参数和结果
 
@@ -39,11 +39,13 @@
 
 **Interfaces:** `Advanced` 提供受控参数抽屉。`Results` 接收只读行与中止、清除回调。
 
-- [ ] 对参数草稿、结果分类和统计补回归用例，先运行对应聚焦测试。
-- [ ] 实现参数与工具条、结果及批测指标表、紧凑保存管理。核对字号和现有调试功能，重跑测试。
+- [x] 对参数草稿、结果分类和统计补回归用例，先运行对应聚焦测试。
+- [x] 实现参数与工具条、结果及批测指标表、紧凑保存管理。核对字号和现有调试功能，重跑测试。
 
 ### Task 3: 验证和打包
 
 **Files:** `README.md`, `README.en.md`, `CHANGELOG.md`, `docs/development.md`, `package.json`, `package-lock.json`。
 
-- [ ] 在集成分支运行 `npm run verify`、`npm run pack:release`、`npm run check:desktop`、静态样式与包内容检查。独立审查后修正可复现问题，重载插件，核对实时入口与目录读取。
+- [x] 在集成分支运行 `npm run verify`、`npm run pack:release`、`npm run check:desktop`、静态样式与包内容检查。独立审查后修正可复现问题，重载插件，核对实时入口与目录读取。
+
+验证记录：v0.2.0，215 项测试通过；离线桌面检查使用 DSH 0.3.0-rc.4。复核了本机链接的两端构建与 ZIP 一致、侧栏注册和只读目录。未对真实窗口进行目视验收，也未调用外部模型。

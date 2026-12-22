@@ -44,6 +44,14 @@ Image encoding varies by protocol: Chat Completions uses an image URL/data form,
 
 Model-list and metadata lookups are explicit metadata operations, not inference. A compatible endpoint may omit or restrict model listings; when a list is unavailable, enter a model ID manually if the installed package supports it.
 
+直连的单模型查询收到 HTTP 404/405 时改查原配置的目录，逐页按模型 ID 区分大小写精确匹配，找到即停。目录首请求也返回 404/405，或目录中没有匹配 ID 时，弹窗提示未取得最新资料。单独点击「获取模型」仍报告目录 HTTP 错误。查询不跟随重定向；跨域目录不携带原服务的密钥和自定义请求头。
+
+For a direct model detail request, HTTP 404/405 triggers a paginated lookup in the configured catalog. Lookup stops at the first case-sensitive ID match. Missing matches or an initial catalog 404/405 leave existing metadata visible. Explicit **List models** requests still report catalog HTTP errors. Lookups do not follow redirects or forward credentials or custom headers to a different origin.
+
+上下文窗口按 `max_model_len`、`context_window`、`context_length`、`max_context_length` 顺序取有效正整数，同名字段先读顶层，再读 `model_info`。`max_input_tokens`、`max_output_tokens` 和 `max_position_embeddings` 是不同指标，不替代上下文窗口。
+
+The first valid positive integer among `max_model_len`, `context_window`, `context_length` and `max_context_length` sets the context window. For each field the top level takes precedence over `model_info`. Input and output limits and `max_position_embeddings` remain separate from the deployed context limit.
+
 主动能力探测会发出真实推理请求，可能产生费用。设计范围中的探测项目为连通性、图片理解、结构化输出、工具声明响应和思考能力；应由用户明确选择并确认目标和请求数。探测工具调用只检查模型返回的名称和参数，不执行该工具。一次成功探测不能证明上下文极限或跨版本兼容性。
 
 Active capability probes send real inference requests and may incur charges. The design scope includes connectivity, image understanding, structured output, tool-declaration responses, and reasoning. Users should explicitly select probes and confirm the target and request count. Tool probes inspect returned names and arguments without executing the tool. A successful probe does not establish context limits or cross-version compatibility.

@@ -1,13 +1,24 @@
 {
   "name": "dsh-plugin-model-api-test",
-  "version": "0.1.1",
-  "description": "Single-turn model API testing, diagnostics and comparisons in DeepSeek Harness",
+  "version": "0.2.15",
+  "description": "Test model APIs, compare latency and token usage, and inspect streaming responses in DeepSeek Harness.",
   "author": "Model API Test contributors",
+  "homepage": "https://github.com/chenmohan123/dsh-plugin-model-api-test",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenmohan123/dsh-plugin-model-api-test.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chenmohan123/dsh-plugin-model-api-test/issues"
+  },
   "type": "module",
   "license": "MIT",
   "keywords": [
     "dsh",
+    "dsh-plugin",
     "deepseek-harness",
+    "llm",
+    "api-testing",
     "openai",
     "anthropic",
     "dashscope",
@@ -36,6 +47,7 @@
     "CHANGELOG.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
+    "docs/cover.png",
     "docs/protocols.md",
     "docs/development.md"
   ],

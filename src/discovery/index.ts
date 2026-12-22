@@ -25,10 +25,10 @@ function modelsTarget(d: Draft, url: string, detail: boolean): URL {
 }
 
 // Limit decoded bytes across all pages, including compressed and chunked responses.
-async function readPage(response: Response, budget: { remaining: number }) {
+async function readPage(response: Response, budget: { remaining: number }, detail: boolean) {
   if (!response.ok) {
     await response.body?.cancel()
-    const hint = response.status === 404 ? ' 可手动填写模型 ID / Enter the model ID manually.' : ''
+    const hint = !detail && response.status === 404 ? ' 可手动填写模型 ID / Enter the model ID manually.' : ''
     throw new Error(`模型目录 / Model catalog HTTP ${response.status}.${hint}`)
   }
   if (!response.body) throw new Error('Missing model catalog response body')
@@ -66,7 +66,9 @@ export async function discover(
   signal: AbortSignal,
   detail: boolean,
 ): Promise<ModelInfo[]> {
-  const target = modelsTarget(d, url, detail)
+  let target = modelsTarget(d, url, detail)
+  const wanted = d.model.trim()
+  let fallback = false
   const timeout = AbortSignal.timeout(Math.ceil(d.timeout * 1000))
   const stop = AbortSignal.any([signal, timeout])
   const budget = { remaining: maxBytes }
@@ -74,25 +76,37 @@ export async function discover(
   const visited = new Set<string>()
   const dash = d.protocol === 'dashscope'
   let entries = 0
-  for (let number = 1; number <= maxPages; number++) {
+  for (let number = 1; number <= maxPages; ) {
     stop.throwIfAborted()
     if (visited.has(target.href)) throw new Error('Repeated model catalog page cursor')
     visited.add(target.href)
     const response = await fetch(target, { headers, signal: stop, redirect: 'manual' })
-    const page = await readPage(response, budget)
+    // Some compatible servers expose only the catalog. Retry once from the original URL,
+    // using the same headers and deadline. Errors on later pages are not missing endpoints.
+    if (detail && number === 1 && (response.status === 404 || response.status === 405)) {
+      await response.body?.cancel()
+      stop.throwIfAborted()
+      if (fallback) return []
+      target = modelsTarget(d, url, false)
+      if (visited.has(target.href)) return []
+      fallback = true
+      continue
+    }
+    const page = await readPage(response, budget, detail)
     stop.throwIfAborted()
-    const rows = dash ? page.output?.models : detail && page.id ? [page] : page.data
+    const rows = dash ? page.output?.models : detail && !fallback && page.id ? [page] : page.data
     if (!Array.isArray(rows)) throw new Error('Invalid model catalog format')
     entries += rows.length
     if (entries > maxEntries) throw new Error('Model catalog exceeds the entry limit')
     for (const row of rows) {
       const info = modelInfo(row)
-      if (!info || models.has(info.id) || (detail && info.id !== d.model.trim())) continue
+      if (!info || models.has(info.id) || (detail && info.id !== wanted)) continue
+      if (detail) return [fallback ? { ...info, source: 'catalog' } : info]
       models.set(info.id, info)
     }
 
     // Pagination can only change fixed query keys. Never follow service-supplied URLs.
-    if (detail) return [...models.values()]
+    if (detail && !fallback) return []
     if (dash) {
       const { total, page_no } = page.output
       if (page_no !== undefined && page_no !== number) throw new Error('Unexpected model catalog page number')
@@ -105,6 +119,7 @@ export async function discover(
         throw new Error('Invalid model catalog cursor')
       target.searchParams.set(d.protocol === 'messages' ? 'after_id' : 'after', cursor)
     }
+    number++
   }
   throw new Error('Model catalog exceeds the page limit')
 }

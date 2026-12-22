@@ -10,14 +10,25 @@
   --good: var(--dsw-alias-state-success-primary);
   --tint: color-mix(in srgb, var(--accent) 10%, var(--raised));
   --edge: var(--dsw-alias-border-l2);
+  /* The host overlay token is a blue-grey fill. Use the same opaque surface as the console. */
+  --mat-surface: var(--raised);
+  --mat-divider: color-mix(in srgb, var(--fg) 9%, transparent);
+  --mat-subtle: color-mix(in srgb, var(--fg) 3%, var(--mat-surface));
+  --mat-hover: color-mix(in srgb, var(--fg) 5%, var(--mat-surface));
+  --mat-focus: var(--dsw-alias-state-business-primary, var(--accent));
+  --mat-selected: color-mix(in srgb, var(--mat-focus) 10%, var(--mat-surface));
+  --mat-emphasis: color-mix(in srgb, var(--mat-focus) 72%, var(--fg));
+  --mat-shadow: var(--dsw-alias-bg-mask-2, color-mix(in srgb, var(--fg) 12%, transparent));
+  --mat-mask: var(--dsw-alias-bg-mask-1, color-mix(in srgb, var(--fg) 28%, transparent));
   color: var(--fg);
   background: var(--bg);
   height: 100%;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  font: 13px/1.55 var(--dsh-font-family-sans, system-ui, sans-serif);
+  overflow: hidden;
+  box-sizing: border-box;
+  font: 14px/1.5 var(--dsh-font-family-sans, system-ui, sans-serif);
   container: mat / inline-size;
   isolation: isolate;
   padding-top: var(--dsh-frame-top-clearance, 0px);
@@ -32,9 +43,15 @@
   display: none !important;
 }
 .mat .mat-wrap {
-  max-width: 1620px;
-  margin: 0 auto;
-  padding: 22px clamp(14px, 2.6cqw, 42px) 26px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  --sidebar-width: clamp(206px, 20cqw, 268px);
+  --inset: clamp(10px, 1.4cqw, 20px);
+  --panel: color-mix(in srgb, var(--raised) 50%, var(--bg));
+  --quiet: color-mix(in srgb, var(--muted) 85%, var(--fg));
 }
 .mat h1,
 .mat h2,
@@ -46,17 +63,8 @@
 .mat fieldset {
   margin: 0;
 }
-.mat h1 {
-  font-size: 21px;
-  letter-spacing: -0.5px;
-  font-weight: 650;
-  line-height: 1.4;
-  margin-right: 14px;
-}
-.mat h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
+.mat h1,
+.mat h2,
 .mat h3 {
   font-size: 14px;
   font-weight: 600;
@@ -74,10 +82,10 @@
 .mat code,
 .mat pre {
   font-family: var(--dsh-font-family-mono, Consolas, monospace);
-  font-size: 12.5px;
+  font-size: 13px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  line-height: 1.72;
+  line-height: 1.55;
 }
 .mat fieldset {
   border: 0;
@@ -95,8 +103,8 @@
 .mat :where(button, input:not([type='checkbox']):not([type='radio']), select, textarea) {
   outline: none;
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: 6px;
+  padding: 5px 8px;
   background: var(--raised);
 }
 .mat :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
@@ -111,14 +119,14 @@
   opacity: 0.78;
 }
 .mat label {
-  font-size: 12.5px;
+  font-size: 13px;
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .mat label > :is(input:not([type='checkbox']), textarea, select, .mat-inputAction) {
-  margin-top: 5px;
-  font-size: 13px;
+  margin-top: 3px;
+  font-size: 14px;
 }
 .mat input[type='checkbox'] {
   vertical-align: middle;
@@ -133,7 +141,9 @@
   cursor: pointer;
 }
 .mat button {
-  padding: 6px 10px;
+  padding: 4px 9px;
+  font-size: 13px;
+  line-height: 1.45;
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.13s;
@@ -148,7 +158,7 @@
 .mat button.primary {
   background: var(--accent);
   color: var(--dsw-alias-bg-base);
-  padding: 8px 16px;
+  padding: 6px 13px;
   border-color: transparent;
   font-weight: 600;
 }
@@ -183,7 +193,7 @@
 .mat .mat-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -193,15 +203,11 @@
 .mat .mat-spacer {
   flex: 1;
 }
-.mat .mat-head {
-  gap: 12px;
-  margin-bottom: 19px;
-}
 .mat .mat-tabs {
   gap: 3px;
 }
 .mat .mat-tabs button {
-  font-size: 12.5px;
+  font-size: 13px;
   background: transparent;
   color: var(--muted);
   border-color: transparent;
@@ -211,69 +217,24 @@
   background: var(--tint);
   color: var(--accent);
 }
-.mat .mat-modes {
-  background: var(--soft);
-  border-radius: 10px;
-  padding: 3px;
-}
-.mat .mat-modes button[aria-pressed='true'] {
-  color: var(--fg);
-  background: var(--raised);
-  border-color: var(--line);
-}
-.mat .mat-work {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 18px;
-}
 .mat .mat-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   min-width: 0;
 }
 .mat .mat-card {
   min-width: 0;
-  padding: 17px;
+  padding: 12px;
   border: 1px solid var(--line);
   background: var(--raised);
-  border-radius: 15px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
-}
-.mat .mat-connection {
-  display: grid;
-  gap: 12px;
-}
-.mat .mat-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.3fr);
-  gap: 12px;
-  align-items: end;
 }
 .mat .mat-numbers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.mat select.mat-fit {
-  width: auto;
-  max-width: 50%;
-  padding: 5px 7px;
-  font-size: 12px;
-}
-.mat .mat-inputAction {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-}
-.mat .mat-inputAction button {
-  flex-shrink: 0;
-  padding-inline: 8px;
-  font-size: 12px;
-}
-.mat .mat-inputAction input {
-  flex: 1;
+  gap: 8px;
 }
 .mat .mat-clip {
   min-width: 0;
@@ -289,130 +250,578 @@
   display: block;
 }
 .mat .mat-send {
-  position: sticky;
-  bottom: 0;
-  padding: 12px 0 9px;
-  background: var(--bg);
-  z-index: 2;
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  background: var(--panel);
   border-top: 1px solid var(--line);
 }
-.mat .mat-send kbd {
-  font: inherit;
-  font-size: 11px;
-  opacity: 0.85;
-  margin-left: 6px;
-}
 .mat .mat-results {
-  scroll-margin-top: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 8px;
 }
-.mat .mat-feedback {
+.mat .mat-glyph {
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.mat .mat-head,
+.mat .mat-title,
+.mat .mat-headTools,
+.mat .mat-modes,
+.mat .mat-treeHeading,
+.mat .mat-groupTitle,
+.mat .mat-panes,
+.mat .mat-bottomRun {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mat .mat-head {
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  min-height: 46px;
+  padding: 0 12px;
+  gap: 18px;
+}
+.mat .mat-title {
+  gap: 8px;
+  white-space: nowrap;
+}
+.mat .mat-title h1 {
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.mat .mat-wrap .mat-modes button {
+  font-size: 14px;
+}
+.mat .mat-wrap[data-sidebar='true'] .mat-title {
+  width: calc(var(--sidebar-width) - 12px);
+}
+.mat .mat-headTools {
+  margin-left: auto;
+  gap: 4px;
+}
+.mat .mat-modes {
+  align-self: stretch;
+  gap: 14px;
+}
+.mat :is(.mat-head, .mat-tree, .mat-panes, .mat-send, .mat-bottomRun, .mat-selected) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mat .mat-head button,
+.mat .mat-tree button,
+.mat .mat-panes button,
+.mat button.mat-flat {
+  color: var(--quiet, var(--muted));
+  border-color: transparent;
+  background: transparent;
+  min-height: 30px;
+}
+.mat button.mat-iconBtn {
+  padding: 4px;
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.mat .mat-modes button {
+  border: 0;
+  border-radius: 0;
+  position: relative;
+  height: 100%;
+  padding: 0 4px;
+  min-height: 36px;
+}
+.mat .mat-modes button[aria-pressed='true'],
+.mat .mat-modes button:hover:not(:disabled) {
+  color: var(--accent);
+  background: transparent;
+  font-weight: 600;
+}
+.mat .mat-modes button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 2px;
+  height: 2px;
+  background: currentColor;
+}
+.mat .mat-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.mat .mat-wrap[data-sidebar='true'] .mat-frame {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+.mat .mat-sidebar {
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--raised);
+}
+.mat .mat-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: desk / inline-size;
+}
+.mat .mat-work {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+  align-items: start;
+  padding: 12px var(--inset) 18px;
+  scroll-padding-block: 12px;
+}
+.mat .mat-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.mat .mat-current {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mat .mat-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 9px 0;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.mat .mat-tree.in-modal {
+  height: min(52dvh, 530px);
+  padding: 0;
+  gap: 8px;
+}
+.mat .mat-treeHeading {
+  justify-content: space-between;
+  gap: 2px;
+  padding-left: 4px;
+}
+.mat .mat-tree .mat-direct {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 6px;
+  gap: 3px;
+}
+.mat .mat-treeSearch {
+  position: relative;
+}
+.mat .mat-treeSearch .mat-glyph {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.mat .mat-treeSearch input {
+  font-size: 13px;
+  background: var(--panel, var(--bg));
+  padding: 5px 7px 5px 29px;
+  border-color: var(--line);
+  height: 32px;
+}
+.mat .mat-treeItems {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 2px 2px 12px;
+  scroll-padding: 5px;
+}
+.mat .mat-modelGroup + .mat-modelGroup {
+  margin-top: 10px;
+}
+.mat .mat-groupTitle {
+  gap: 2px;
+  margin-bottom: 2px;
+}
+.mat .mat-tree .mat-disclosure {
+  flex: 1;
+  gap: 6px;
+  font-size: 12px;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+.mat .mat-disclosure span {
+  flex: 1;
+  min-width: 0;
+}
+.mat .mat-disclosure[aria-expanded='false'] svg:last-child {
+  transform: rotate(-90deg);
+}
+.mat .mat-tree .mat-modelRow {
+  width: 100%;
+  gap: 7px;
+  min-height: 33px;
+  color: var(--fg);
+  justify-content: flex-start;
+  padding: 6px 6px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+.mat .mat-modelRow .mat-glyph {
+  color: var(--muted);
+}
+.mat .mat-modelRow .mat-modelRowText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  line-height: 1.45;
+}
+.mat .mat-modelRowText > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.mat .mat-rowCapacity,
+.mat .mat-capacity {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+}
+.mat .mat-capacity {
+  display: inline-block;
+  padding: 0 6px;
+  line-height: 1.5;
+  border-radius: 5px;
+  background: var(--mat-hover);
+}
+.mat .mat-entryInfo .mat-capacity {
+  margin-inline-start: 7px;
+}
+.mat .mat-tree button.mat-modelRow[aria-current='true'],
+.mat .mat-tree button.mat-modelRow[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: transparent;
+  box-shadow: inset 2px 0 currentColor;
+}
+.mat .mat-tree .mat-modelRow:is([aria-current='true'], [aria-pressed='true']) .mat-glyph {
+  color: inherit;
+}
+.mat .mat-modelRow + .mat-modelRow {
+  margin-top: 1px;
+}
+.mat .mat-checkMark {
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  flex: none;
+}
+.mat .mat-modelRow[aria-pressed='true'] .mat-checkMark {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+}
+.mat .mat-noModels {
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mat .mat-selected {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-height: 156px;
+  overflow: auto;
+  padding: 2px;
+}
+.mat .mat-selected button {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--tint);
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+}
+.mat .mat-selected .mat-addTarget {
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px dashed var(--edge);
+}
+.mat .mat-selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.mat .mat-selectionMeta {
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-selectionMeta label {
+  color: var(--fg);
+  cursor: pointer;
+}
+.mat .mat-composer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container: compose / inline-size;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+}
+.mat .mat-composer > div {
+  min-width: 0;
+}
+.mat .mat-composer[data-raw='true'] > div:last-child {
+  order: -1;
+  padding: 10px 12px;
+}
+.mat .mat-composer:not(:has(dialog[open])):focus-within {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--line));
+}
+.mat .mat-toolbarMenu {
+  flex: none;
+  display: flex;
+}
+.mat .mat-editor-bar .mat-toolbarMenu .mat-templateTrigger[type='button'][aria-expanded='true'],
+.mat .mat-sourceRow .mat-toolbarMenu > button[aria-expanded='true'] {
+  background: var(--mat-hover);
+  color: var(--fg);
+}
+.mat :is(.mat-templateTrigger, .mat-presets)[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.mat .mat-toolbarPopup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 16px));
+  max-height: min(400px, calc(100dvh - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--mat-surface);
+  color: var(--fg);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--mat-shadow);
+}
+.mat .mat-toolbarPopup:empty {
+  visibility: hidden;
+}
+.mat .mat-templateMenu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.mat .mat-templateItems {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 24px 4px;
+}
+.mat .mat-templateMenu[data-short] .mat-templateItems {
+  flex: none;
+  overflow: visible;
+}
+.mat .mat-templateHeading {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 9px 3px;
+}
+.mat .mat-templateItems [role='group'] + [role='group'],
+.mat .mat-templateCommands {
+  margin-top: 5px;
+  border-top: 1px solid var(--mat-divider);
+  padding-top: 5px;
+}
+.mat .mat-templateCommands {
+  flex: none;
+}
+.mat .mat-toolbarPopup button[role='menuitem'] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: 30px;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 4px 10px 4px 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--fg);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+.mat .mat-templateMenu .mat-templateCommands button[role='menuitem'] {
   display: flex;
   align-items: center;
   gap: 8px;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  padding-inline: 9px;
+  white-space: normal;
+  font-size: 13px;
 }
-.mat .mat-feedback button {
-  padding: 3px 7px;
-  font-size: 12px;
-}
-.mat .mat-live {
-  margin: 0;
+.mat .mat-templateCommands .mat-glyph {
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
-.mat .mat-send .mat-error {
-  max-height: 100px;
-}
-.mat .mat-results .mat-inlineStop {
-  position: sticky;
-  top: 0;
-  background: var(--raised);
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  z-index: 1;
-}
-.mat .mat-results {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-  position: sticky;
-  top: 16px;
-  max-height: calc(100dvh - 100px);
-  overflow: auto;
-  align-items: start;
-}
-.mat .mat-results.many {
-  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
-}
-.mat .mat-blank {
-  display: flex;
-  flex-direction: column;
-  min-height: clamp(320px, 62dvh, 760px);
-}
-.mat .mat-empty {
-  margin: auto;
-  text-align: center;
-  padding: 30px 10px;
-  color: var(--muted);
-  max-width: 365px;
-}
-.mat .mat-empty h3 {
-  font-size: 16px;
+.mat .mat-toolbarPopup button[role='menuitem']:hover:not(:disabled) {
+  background: var(--mat-hover);
   color: var(--fg);
-  margin: 12px 0 7px;
 }
-.mat .mat-empty svg {
+.mat .mat-toolbarPopup button[role='menuitem']:focus-visible {
+  outline: 1px solid var(--mat-focus);
+  outline-offset: -1px;
+  background: var(--mat-selected);
+  color: var(--mat-emphasis);
+}
+.mat .mat-send:has(+ [hidden]),
+.mat .mat-composer[data-raw='true'] .mat-send {
+  border-radius: 0 0 8px 8px;
+}
+.mat .mat-mainActions,
+.mat .mat-end {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.mat .mat-send button.mat-flat {
+  padding: 4px 7px;
+  min-height: 31px;
+}
+.mat .mat-send .mat-flat:hover:not(:disabled),
+.mat .mat-tree button:hover:not(:disabled),
+.mat .mat-headTools button:hover:not(:disabled),
+.mat .mat-title button:hover:not(:disabled) {
   color: var(--accent);
   background: var(--tint);
-  border-radius: 14px;
-  padding: 4px;
 }
-.mat .mat-result {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 340px;
-  max-height: calc(100dvh - 110px);
-  overflow: auto;
-}
-.mat .mat-result > .mat-tabs {
-  padding-bottom: 9px;
-  border-bottom: 1px solid var(--line);
-}
-.mat .mat-output {
-  overflow: auto;
-  min-height: 105px;
-  flex: 1 1 auto;
-  overscroll-behavior: contain;
-  user-select: text;
-}
-.mat .mat-answer {
-  font-family: inherit;
+.mat button.mat-run,
+.mat button.mat-stop {
   font-size: 14px;
-  line-height: 1.8;
+  min-height: 34px;
+  padding: 6px 14px;
+  gap: 7px;
+  line-height: 1.4;
 }
-.mat .mat-resultFoot {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  display: grid;
-  gap: 8px;
-  color: var(--muted);
+.mat button.mat-stop {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 7%, var(--raised));
+  border-color: color-mix(in srgb, var(--bad) 25%, var(--line));
+}
+.mat .mat-run kbd {
+  font-family: inherit;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
-.mat .mat-resultFoot .mat-actions {
-  gap: 14px;
+.mat .mat-toggle {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  position: relative;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 4px 0 0;
 }
-.mat .mat-reason {
-  color: var(--muted);
+.mat .mat-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mat .mat-toggle i {
+  display: block;
+  flex: none;
+  width: 29px;
+  height: 17px;
+  border-radius: 20px;
+  padding: 3px;
+  background: var(--muted);
+}
+.mat .mat-toggle i::before {
+  content: '';
+  display: block;
+  border-radius: 50%;
+  width: 11px;
+  height: 11px;
+  background: var(--raised);
+  transition: transform 0.14s ease;
+}
+.mat .mat-toggle input:checked + i {
+  background: var(--accent);
+}
+.mat .mat-toggle input:checked + i::before {
+  transform: translateX(12px);
+  background: var(--bg);
+}
+.mat .mat-toggle input:focus-visible + i {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.mat .mat-panes {
+  margin: 8px 10px 0;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 7px;
   background: var(--soft);
-  border-radius: 9px;
-  padding: 8px 11px;
-  margin-bottom: 8px;
+}
+.mat .mat-panes button {
+  flex: 1;
+  min-height: 28px;
+  padding: 3px 6px;
+}
+.mat .mat-panes button[aria-pressed='true'] {
+  color: var(--fg);
+  font-weight: 600;
+  background: var(--raised);
+  border-color: var(--line);
+  border-radius: 5px;
+}
+.mat .mat-bottomRun {
+  background: var(--raised);
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+.mat .mat-bottomRun kbd {
+  display: none;
 }
 .mat .mat-badge {
   color: var(--accent);
@@ -466,39 +875,115 @@
   color: var(--fg);
   font-variant-numeric: tabular-nums;
 }
-.mat .mat-targets {
-  max-height: 180px;
-  display: grid;
-  gap: 8px;
-  overflow: auto;
-  padding: 5px 2px;
+.mat :is(.mat-dialog, .mat-editor-modal, .mat-param-drawer, .mat-moreMenu) {
+  --line: var(--mat-divider);
+  --soft: var(--mat-subtle);
+  --tint: var(--mat-selected);
+  --panel: var(--mat-surface);
+  --quiet: var(--muted);
+  --bad: color-mix(in srgb, var(--dsw-alias-state-error-primary) 82%, var(--fg));
+}
+.mat :is(.mat-dialog, .mat-editor-modal, .mat-param-drawer)::backdrop {
+  background: color-mix(in srgb, var(--mat-mask) 84%, var(--dsw-alias-bg-mask-3, var(--mat-mask)));
+}
+.mat :is(dialog, .mat-moreMenu) :is(button, summary):focus-visible {
+  outline: 2px solid var(--mat-focus);
+  outline-offset: 1px;
+}
+.mat dialog :is(input:not([type='checkbox'], [type='radio']), textarea, select):focus-visible {
+  border-color: var(--mat-focus);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mat-focus) 13%, transparent);
+}
+.mat dialog input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.mat dialog :is(input:not([type='checkbox'], [type='radio']), select) {
+  min-height: 32px;
+  padding-block: 4px;
+}
+.mat dialog input[type='search'] {
+  font-size: 13px;
+  background: var(--mat-surface);
+  padding-inline: 10px;
+}
+.mat .mat-dialog .mat-treeSearch input[type='search'] {
+  padding-inline-start: 30px;
+}
+@media (forced-colors: active) {
+  .mat dialog :is(input:not([type='checkbox'], [type='radio']), textarea, select):focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 1px;
+  }
 }
 .mat .mat-dialog {
-  width: min(600px, 94vw);
-  max-height: 85dvh;
+  font: inherit;
+  width: min(570px, calc(100vw - 24px));
+  max-height: 89dvh;
   overflow: auto;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 17px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
   color: var(--fg);
-  background: var(--dsw-alias-bg-overlay);
+  background: var(--mat-surface);
   margin: auto;
-  box-shadow: 0 18px 60px color-mix(in srgb, var(--fg) 10%, transparent);
-}
-.mat .mat-dialog::backdrop {
-  background: color-mix(in srgb, var(--muted) 30%, transparent);
+  box-shadow: 0 12px 36px var(--mat-shadow);
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px 56px;
 }
 .mat .mat-modalBody {
-  padding: 22px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   overflow-wrap: anywhere;
+}
+.mat .mat-dialogHead {
+  flex-wrap: nowrap;
+  min-height: 28px;
+}
+.mat .mat-dialogHead h2 {
+  min-width: 0;
+}
+.mat .mat-dialog button.primary {
+  min-height: 32px;
+  padding-block: 5px;
+}
+.mat .mat-dialog .mat-actions button:not(.primary),
+.mat .mat-dialog .mat-list button,
+.mat .mat-dialog .mat-tabs button {
+  min-height: 28px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.mat .mat-dialog :is(.mat-actions, .mat-list, .mat-tabs) button:not(.primary):hover:not(:disabled),
+.mat .mat-dialog .mat-close:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--mat-hover);
+}
+.mat .mat-dialog .mat-tabs button[aria-pressed='true'],
+.mat .mat-dialog .mat-tabs button[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--mat-emphasis);
+  background: var(--mat-selected);
+  font-weight: 600;
+}
+.mat .mat-dialog .mat-tree .mat-modelRow:is([aria-current='true'], [aria-pressed='true']) {
+  color: var(--mat-emphasis);
 }
 .mat .mat-close {
   background: transparent;
-  font-size: 20px;
-  padding: 0 8px;
+  color: var(--muted);
+  flex: none;
+  margin-right: -4px;
+  font-size: 14px;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
   border: none;
 }
 .mat .mat-item {
@@ -511,24 +996,226 @@
   flex-wrap: wrap;
 }
 .mat .mat-item button {
-  font-size: 12px;
-  padding: 4px 8px;
+  font-size: 13px;
+  padding: 4px 7px;
+}
+.mat .mat-entry:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 .mat .mat-entryInfo {
   flex: 1 1 215px;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   overflow-wrap: anywhere;
+}
+.mat .mat-entryInfo strong,
+.mat .mat-template-list strong,
+.mat .mat-list b {
+  font-size: 14px;
+  font-weight: 500;
 }
 .mat .mat-entryInfo code,
 .mat .mat-entryInfo summary {
   font-size: 12px;
 }
 .mat .mat-entry .mat-actions {
-  gap: 5px;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+  gap: 3px;
 }
-.mat .mat-origin,
+.mat .mat-origin {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mat .mat-rowActions .mat-iconBtn {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  padding: 0;
+}
+.mat .mat-rowActions .mat-star[aria-pressed='true'],
+.mat .mat-rowActions .mat-star[aria-pressed='true'] .mat-glyph {
+  color: var(--mat-emphasis);
+  fill: currentColor;
+}
+.mat .mat-rowActions .mat-more .mat-glyph {
+  stroke-width: 3;
+}
+.mat .mat-rowActions:has(:popover-open) button.mat-more:not(.primary) {
+  color: var(--fg);
+  background: var(--mat-hover);
+}
+/* The native popover uses its own trigger as the implicit anchor, above the scrollable dialog. */
+.mat .mat-moreMenu {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  position-visibility: anchors-visible;
+  margin: 4px 0;
+  padding: 5px;
+  min-width: min(128px, 90vw);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  color: var(--fg);
+  background: var(--mat-surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px var(--mat-shadow);
+}
+.mat .mat-moreMenu:popover-open {
+  display: grid;
+  gap: 2px;
+}
+.mat .mat-moreMenu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px;
+  text-align: start;
+}
+.mat .mat-dialog .mat-actions .mat-moreMenu button.mat-delete:not(.primary),
+.mat .mat-dialog .mat-actions .mat-moreMenu button.mat-delete:not(.primary):hover:not(:disabled) {
+  color: var(--bad);
+}
+.mat .mat-dialog .mat-actions .mat-moreMenu button.mat-delete:not(.primary):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 7%, var(--mat-surface));
+}
+.mat .mat-dialog .mat-moreMenu button:focus-visible {
+  outline-offset: -1px;
+}
+.mat .mat-modelInfo {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  min-width: 0;
+}
+.mat .mat-modelInfo > code {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mat .mat-modelInfo .mat-data {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  padding: 14px 0 2px;
+  font-size: 14px;
+}
+.mat .mat-modelInfo dt {
+  font-size: 13px;
+}
+.mat .mat-modelInfo :is(h3, dd) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 6px;
+  min-width: 0;
+}
+.mat .mat-modelInfo dd {
+  justify-content: flex-end;
+}
+.mat .mat-modelInfo :is(h3, dd) > span:first-child {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mat .mat-fieldSource {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--mat-divider);
+  border-radius: 5px;
+  background: var(--mat-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: help;
+}
+.mat .mat-modelInfo details {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mat .mat-modelInfo summary {
+  width: fit-content;
+  min-height: 28px;
+  padding-block: 4px;
+  border-radius: 6px;
+}
+.mat .mat-modelInfo summary:hover {
+  color: var(--fg);
+}
+.mat .mat-modelInfo ul {
+  margin: 5px 0 2px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: var(--mat-subtle);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+  gap: 5px 12px;
+  list-style: none;
+  font-size: 12px;
+}
+.mat .mat-modelInfo .mat-contextControl {
+  align-items: center;
+  gap: 4px;
+}
+.mat .mat-contextControl input {
+  width: 155px;
+  padding: 3px 7px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mat .mat-contextControl button {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  min-height: 28px;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 4px;
+  color: var(--muted);
+  white-space: normal;
+  font-size: 12px;
+}
+.mat .mat-contextControl .mat-contextEdit {
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 400;
+}
+.mat .mat-contextEdit :is(span, svg) {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mat .mat-contextControl button:hover:not(:disabled) {
+  background: var(--mat-hover);
+  color: var(--fg);
+}
+.mat .mat-infoFooter > small {
+  margin-inline-end: auto;
+}
+.mat .mat-infoFooter {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  justify-content: flex-end;
+}
+.mat .mat-infoFooter button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
 .mat .mat-chips span {
   justify-self: start;
   background: var(--soft);
@@ -549,23 +1236,23 @@
 .mat .mat-save {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 10px;
   container: save / inline-size;
 }
 .mat .mat-saveSection {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 13px 15px;
-  background: var(--raised);
+  padding: 10px 12px;
+  background: var(--mat-surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 .mat .mat-choice {
   display: inline-flex;
   padding: 3px;
   background: var(--soft);
-  border-radius: 9px;
+  border-radius: 8px;
   max-width: 100%;
 }
 .mat .mat-choice label {
@@ -583,7 +1270,7 @@
 .mat .mat-choice label span {
   display: block;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 6px;
   padding: 4px 10px;
   font-size: 12px;
   color: var(--muted);
@@ -595,7 +1282,7 @@
   font-weight: 600;
 }
 .mat .mat-choice input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--mat-focus);
   outline-offset: 1px;
 }
 .mat .mat-modelFields {
@@ -603,7 +1290,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(135px, 1fr);
   gap: 10px;
 }
-.mat .mat-endpoint,
 .mat .mat-changes dl {
   display: grid;
   grid-template-columns: minmax(65px, max-content) minmax(0, 1fr);
@@ -611,31 +1297,56 @@
   font-size: 12px;
   align-items: baseline;
 }
-.mat .mat-endpoint small {
-  grid-column: 2;
-}
-.mat .mat-endpoint > span,
 .mat .mat-changes dt,
 .mat .mat-changes dd span {
   color: var(--muted);
 }
 .mat .mat-linked {
-  font-size: 12.5px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.mat .mat-unchanged {
-  font-size: 12px;
-  color: var(--good);
+.mat .mat-foldConnection > summary {
+  font-size: 13px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.mat .mat-foldConnection > summary small {
+  margin-left: 8px;
+}
+.mat .mat-foldConnection[open] > summary {
+  margin-bottom: 8px;
 }
 .mat .mat-saveCredentials {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
-.mat .mat-saveCredentials select {
-  flex: 1 1 210px;
-  margin: 0;
+.mat .mat-saveCredentials label {
+  display: flex;
+  align-items: flex-start;
+  color: var(--fg);
+  cursor: pointer;
+}
+.mat .mat-saveCredentials input[type='checkbox'] {
+  flex: none;
+  margin-top: 2px;
+}
+.mat .mat-saveCredentials small {
+  padding-inline-start: 21px;
+}
+.mat .mat-storedCredentials {
+  font-size: 13px;
+}
+.mat .mat-storedCredentials button {
+  color: var(--bad);
+  background: transparent;
+  border-color: transparent;
+  white-space: normal;
+  padding: 3px 6px;
+}
+.mat .mat-storedCredentials button:hover:not(:disabled) {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 7%, var(--mat-surface));
 }
 .mat .mat-changes {
   display: grid;
@@ -675,11 +1386,11 @@
 .mat .mat-saveFooter {
   position: sticky;
   bottom: 0;
-  background: var(--dsw-alias-bg-overlay);
+  background: var(--mat-surface);
   z-index: 1;
   border-top: 1px solid var(--line);
-  padding: 12px 0;
-  margin-bottom: -10px;
+  padding: 10px 0 8px;
+  margin-bottom: -8px;
 }
 .mat .mat-saveFooter .mat-actions {
   margin-left: auto;
@@ -690,12 +1401,8 @@
 }
 @container save (max-width: 415px) {
   .mat .mat-modelFields,
-  .mat .mat-endpoint,
   .mat .mat-changes dl {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .mat .mat-endpoint small {
-    grid-column: auto;
   }
   .mat .mat-choice {
     width: 100%;
@@ -728,58 +1435,140 @@
 }
 .mat .mat-summary {
   border-bottom: 1px solid var(--line);
-  padding-bottom: 12px;
+  padding-bottom: 8px;
+  gap: 4px;
 }
-@container mat (min-width:1250px) {
-  .mat-work:has(.mat-results.many) {
-    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+.mat .mat-confirmActions {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  padding-block: 8px;
+  background: var(--mat-surface);
+}
+.mat .mat-manageTabs {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.mat .mat-manageTabs button {
+  padding-inline: 7px;
+}
+.mat .mat-template-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 56dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 3px;
+}
+.mat .mat-template-list .mat-item {
+  padding-bottom: 8px;
+}
+.mat .mat-template-list .mat-item:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.mat .mat-template-list .mat-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.mat .mat-template-list .mat-clip {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mat .mat-modalBody .mat-item:not(.mat-entry) .mat-actions {
+  gap: 4px;
+}
+.mat .mat-modalBody .mat-item:not(.mat-entry) .mat-clip {
+  display: grid;
+  gap: 1px;
+}
+@container desk (min-width:1010px) {
+  .mat .mat-work[data-multi='true'] {
+    grid-template-columns: minmax(355px, 0.76fr) minmax(0, 1.35fr);
   }
 }
-@container mat (max-width:920px) {
-  .mat .mat-work {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mat .mat-results {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-  .mat .mat-result {
-    max-height: none;
-  }
-  .mat .mat-output {
-    max-height: 60dvh;
-  }
-  .mat .mat-blank {
-    min-height: 240px;
-  }
-}
-@container mat (max-width:555px) {
-  .mat .mat-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
+@container mat (max-width:779px) {
   .mat .mat-head {
-    gap: 8px;
-  }
-  .mat .mat-head h1 {
-    font-size: 18px;
+    min-height: 42px;
+    gap: 10px;
+    padding-inline: 9px;
   }
   .mat .mat-modes {
-    order: 3;
-    width: 100%;
+    gap: 8px;
+  }
+  .mat .mat-work {
+    padding: 9px 10px 14px;
+  }
+  .mat .mat-send {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+}
+@container mat (max-width:595px) {
+  .mat .mat-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 6px;
+    padding-top: 4px;
+  }
+  .mat .mat-title {
+    gap: 4px;
+  }
+  .mat .mat-modes {
+    grid-row: 2;
+    grid-column: 1/-1;
+    gap: 3px;
   }
   .mat .mat-modes button {
     flex: 1;
-    padding-inline: 5px;
+    min-height: 34px;
+    padding-inline: 3px;
   }
-  .mat .mat-card,
+  .mat .mat-wrap .mat-modes button {
+    font-size: 13px;
+  }
+  .mat .mat-headTools {
+    gap: 1px;
+  }
   .mat .mat-modalBody {
-    padding: 12px;
+    padding: 10px 12px;
   }
-  .mat .mat-send kbd {
+  .mat .mat-compose {
+    gap: 8px;
+  }
+}
+@container compose (max-width:480px) {
+  .mat .mat-send {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+  .mat .mat-send .mat-actions {
+    gap: 3px;
+  }
+  .mat .mat-send .mat-flat {
+    padding-inline: 4px;
+  }
+  .mat .mat-run kbd {
     display: none;
   }
-  .mat .mat-connection .mat-spacer {
-    display: none;
+  .mat button.mat-run,
+  .mat button.mat-stop {
+    padding: 6px 10px;
+  }
+}
+@container compose (max-width:350px) {
+  .mat .mat-send .mat-mainActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .mat .mat-send .mat-mainActions button:last-child {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mat button,
+  .mat .mat-toggle i::before {
+    transition: none;
   }
 }

@@ -27,7 +27,7 @@ export interface Params {
   presencePenalty?: number
   repetitionPenalty?: number
   stop?: string[]
-  includeUsage?: boolean
+  includeUsage?: boolean | 'omit' // Unset requests usage for streaming Chat; omit skips the field entirely.
   format?: 'text' | 'json_object' | 'json_schema'
   schema?: Dict
   extra?: Dict
@@ -74,7 +74,10 @@ export interface ModelInfo {
   id: string
   name?: string
   provider?: string
-  context?: number
+  context?: number // Server-reported window; not a request parameter.
+  localContext?: number // Display override. Omit to follow the server.
+  manualContext?: boolean // Legacy saves put the override in context.
+  maxPositionEmbeddings?: number // Architecture metadata, not a deployed context limit.
   maxInput?: number
   maxOutput?: number
   vision?: boolean
@@ -152,6 +155,7 @@ export interface Library {
   defaultTemplate?: string
 }
 export type LibraryAction = { revision: number } & (
+  | { op: 'context'; id: string; context?: number; localContext: number | null }
   | {
       op: 'save'
       draft: Draft
@@ -186,7 +190,7 @@ export interface PromptProps extends EditorProps {
   protectPrompt: boolean
 }
 export interface AdvancedProps extends EditorProps {
-  onRaw: () => void
+  onRaw: (draft?: Draft) => void
   reset: () => void
   efforts?: string[]
 }

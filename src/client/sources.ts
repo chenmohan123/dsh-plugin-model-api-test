@@ -111,21 +111,31 @@ export function currentSource(d: Draft, lib: Library) {
   return {
     id: d.modelId ?? route,
     source: d.provider ? dshLabel(d.provider) : c ? connectionLabel(c, lib) : '',
-    count: c ? lib.models.filter((m) => m.connectionId === c.id).length : undefined,
   }
+}
+
+export function modelHeading(d: Draft, lib: Library, catalog: ModelInfo[], t: Translate) {
+  const { id, source } = currentSource(d, lib)
+  const saved = d.modelId ? lib.models.find((m) => m.id === d.modelId) : undefined
+  const managed =
+    !saved && d.provider ? catalog.find((m) => m.provider === d.provider && m.id === d.model) : undefined
+  const fallback = d.connectionId
+    ? t('共享连接 · 新模型', 'New model on this connection')
+    : t('临时连接', 'Temporary connection')
+  const name = saved ? modelTitle(saved, lib) : displayName(managed?.name || d.model) || fallback
+  return { id, source, name, saved: !!saved }
 }
 
 interface Option {
   id: string
-  group: 'temporary' | 'saved' | 'dsh'
+  group: 'saved' | 'dsh'
   name: string
   model: string
   source: string
 }
 
-export function pickerOptions(lib: Library, catalog: ModelInfo[], t: Translate): Option[] {
+export function pickerOptions(lib: Library, catalog: ModelInfo[]): Option[] {
   return [
-    { id: '', group: 'temporary', name: t('临时连接', 'Temporary connection'), model: '', source: '' },
     ...lib.models.map(
       (m): Option => ({
         id: m.id,
@@ -145,34 +155,4 @@ export function pickerOptions(lib: Library, catalog: ModelInfo[], t: Translate):
       }),
     ),
   ]
-}
-
-export function filterOptions(options: Option[], query: string) {
-  const terms = query.toLowerCase().trim().split(/\s+/)
-  if (!terms[0]) return options
-  return options.filter(({ name, model, source }) => {
-    const text = `${name} ${model} ${source}`.toLowerCase()
-    return terms.every((term) => text.includes(term))
-  })
-}
-
-export function moveCursor(rows: Option[], index: number, action: 'next' | 'previous') {
-  if (!rows.length) return
-  const next = index + (action === 'next' ? 1 : -1)
-  return rows[(next + rows.length) % rows.length].id
-}
-
-export function pickerKey(
-  e: Pick<KeyboardEvent, 'key' | 'isComposing' | 'repeat' | 'ctrlKey' | 'metaKey'>,
-  open: boolean,
-) {
-  if (e.isComposing) return
-  if (e.key === 'Enter') {
-    if (e.ctrlKey || e.metaKey) return open ? 'block' : undefined
-    if (e.repeat) return 'block'
-    return open ? 'select' : 'open'
-  }
-  if (e.key === 'ArrowDown') return open ? 'next' : 'open'
-  if (e.key === 'ArrowUp') return open ? 'previous' : 'open'
-  if (open && e.key === 'Escape') return 'close'
 }

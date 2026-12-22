@@ -1,3 +1,5 @@
+import type { Prompt, Translate } from '../shared/types.ts'
+
 type ParseResult =
   | { value: unknown; error?: never }
   | { value?: never; error: { line: number; column: number } }
@@ -60,6 +62,32 @@ export function parseJson(text: string): ParseResult {
     const lines = text.slice(0, offset).split(/\r\n?|\n/)
     return { error: { line: lines.length, column: lines.at(-1)!.length + 1 } }
   }
+}
+
+export function syntaxError(text: string, t: Translate) {
+  const pos = parseJson(text).error
+  return pos
+    ? t(
+        `JSON 语法错误，第 ${pos.line} 行第 ${pos.column} 列`,
+        `Invalid JSON at line ${pos.line}, column ${pos.column}`,
+      )
+    : ''
+}
+
+export function promptIssue(prompt: Prompt, t: Translate) {
+  for (const field of ['user', 'system'] as const) {
+    if (prompt[`${field}Mode`] !== 'json' || !prompt[field]) continue
+    const error = syntaxError(prompt[field], t)
+    if (error) {
+      const name = field === 'user' ? t('用户提示词', 'User prompt') : t('系统提示词', 'System prompt')
+      return { field, message: `${name} · ${error}` }
+    }
+  }
+}
+
+export function scheduleSyntax(text: string, t: Translate, show: (message: string) => void) {
+  const timer = setTimeout(() => show(syntaxError(text, t)), 500)
+  return () => clearTimeout(timer)
 }
 
 export function formatJson(text: string, format: 'compact' | 'pretty') {

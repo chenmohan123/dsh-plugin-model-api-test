@@ -6,10 +6,12 @@ import { apply } from '../../src/host/index.ts'
 import { defaults } from '../../src/shared/defaults.ts'
 import { savedDraft } from '../../src/shared/jobs.ts'
 import { frames } from '../../src/client/api.ts'
+import { detailResult } from '../../src/client/overlays.ts'
+import { contextAction } from '../../src/client/contextWindow.ts'
 import type { Dict, Draft, Library, Protocol } from '../../src/shared/types.ts'
 
 // No personal account, managed provider or DSH installation is needed here.
-async function host() {
+async function host(services: Dict = {}) {
   const routes = new Map<string, (req: Request) => Promise<Response>>()
   const release: Function[] = []
   let state: any, record: any
@@ -47,7 +49,7 @@ async function host() {
         record = undefined
       },
     },
-    get: () => undefined,
+    get: (name: string) => services[name],
   }
   await apply(ctx)
   const post = async (path: string, data: unknown) => {
@@ -67,6 +69,70 @@ async function host() {
     },
   }
 }
+
+test('the DSH catalog exposes available windows without resolving every model or inferring missing values', async (t) => {
+  const { post, close } = await host({
+    modelController: {
+      catalog: async () => ({
+        groups: [
+          {
+            id: 'office',
+            models: [
+              { id: 'known', context: { contextWindow: 1048576 } },
+              { id: 'other', context: { contextWindow: -1 } },
+              { id: 'unknown' },
+            ],
+          },
+        ],
+      }),
+    },
+  })
+  t.after(close)
+  const resp = await post('catalog', {})
+  assert.equal(resp.status, 200)
+  const list = await resp.json()
+  assert.deepEqual(
+    list.map((m: Dict) => m.context),
+    [1048576, undefined, undefined],
+  )
+})
+
+test('a DSH model resolved under a canonical ID keeps the selected route and its local window', async (t) => {
+  const { post, close } = await host({
+    modelController: { catalog: async () => ({ groups: [{ id: 'office', models: [{ id: 'alias' }] }] }) },
+    llm: {
+      resolveModelInfo: async () => ({
+        id: 'canonical-id',
+        name: 'Display',
+        context: { contextWindow: 1048576 },
+      }),
+    },
+  })
+  t.after(close)
+  const draft = { ...defaults(), provider: 'office', model: 'alias' }
+  const lib: Library = await (
+    await post('library', {
+      op: 'save',
+      revision: 0,
+      name: 'Saved',
+      draft,
+      info: { id: 'alias', localContext: 262144 },
+    })
+  ).json()
+  const current = savedDraft(defaults(), lib, lib.models[0].id)
+  const response = await post('models', { draft: current, detail: true })
+  assert.equal(response.status, 200)
+  const [fresh] = await response.json()
+  const result = detailResult(lib.models[0].info, fresh)
+  assert.equal(result.info?.localContext, 262144)
+  assert.equal(result.info?.context, 1048576)
+  assert.equal(result.info?.name, 'Display')
+  const updated = await post('library', contextAction(current, lib, result.info, 131072))
+  assert.equal(updated.status, 200)
+  const [saved] = (await updated.json()).models
+  assert.equal(saved.model, 'alias')
+  assert.deepEqual(saved.info, { id: 'alias', context: 1048576, localContext: 131072 })
+})
 
 const samples: Record<Protocol, { path: string; body: Dict; events: Dict[] }> = {
   chat: {
@@ -154,6 +220,79 @@ for (const protocol of Object.keys(samples) as Protocol[])
       else assert.equal(seen[0].body.stream, stream)
     })
   }
+
+test('successful chat and missing detail use separate routes; a fallback result can be saved and exported', async (t) => {
+  const { post, close } = await host()
+  t.after(close)
+  const calls: string[] = []
+  const server = createServer((req, res) => {
+    calls.push(`${req.method} ${req.url}`)
+    if (req.method === 'POST') return res.end(JSON.stringify(samples.chat.body))
+    if (req.url === '/v1/models/demo') return res.writeHead(404).end('private body')
+    res.end(JSON.stringify({ data: [{ id: 'demo', max_model_len: 262144, max_position_embeddings: 524288 }] }))
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr === 'object')
+  const draft = {
+    ...defaults(),
+    url: `http://127.0.0.1:${addr.port}/v1`,
+    model: 'demo',
+    params: { stream: false },
+  }
+  const response = await frames(await post('run', { id: 'test', draft }), 'test', () => {})
+  assert.equal(response.http, 200)
+  assert.equal(response.text, 'OK')
+  const lookup = await post('models', { draft, detail: true })
+  assert.equal(lookup.status, 200)
+  const [info] = await lookup.json()
+  assert.deepEqual(info, { id: 'demo', source: 'catalog', context: 262144, maxPositionEmbeddings: 524288 })
+  const saved = await post('library', { op: 'save', name: 'demo', revision: 0, draft, info })
+  assert.equal(saved.status, 200)
+  assert.deepEqual((await (await post('export', {})).json()).models[0].info, info)
+  assert.deepEqual(calls, ['POST /v1/chat/completions', 'GET /v1/models/demo', 'GET /v1/models'])
+})
+
+test('a custom cross-origin catalog receives no credentials on either lookup and returns scrubbed metadata', async (t) => {
+  const { post, close } = await host()
+  t.after(close)
+  const calls: Dict[] = []
+  const server = createServer((req, res) => {
+    calls.push({ url: req.url, headers: req.headers })
+    if (calls.length === 1) return res.writeHead(405).end()
+    res.end(JSON.stringify({ data: [{ id: 'demo', name: 'test-private-value' }, { id: 'other' }] }))
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const addr = server.address()
+  assert.ok(addr && typeof addr === 'object')
+  const draft = {
+    ...defaults(),
+    url: 'https://unused.invalid/v1',
+    model: 'demo',
+    listUrl: `http://127.0.0.1:${addr.port}/catalog?tenant=one`,
+    key: 'test-private-value',
+    headers: { 'x-tenant': 'private' },
+  }
+  const lookup = await post('models', { draft, detail: true })
+  assert.equal(lookup.status, 200)
+  assert.deepEqual(await lookup.json(), [{ id: 'demo', name: '[redacted]', source: 'catalog' }])
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    ['/catalog/demo?tenant=one', '/catalog?tenant=one'],
+  )
+  for (const call of calls) {
+    assert.equal(call.headers.authorization, undefined)
+    assert.equal(call.headers['x-tenant'], undefined)
+  }
+})
 
 test('a saved target resolves an opt-in key only for its approved URL and revision', async (t) => {
   const { post, close } = await host()

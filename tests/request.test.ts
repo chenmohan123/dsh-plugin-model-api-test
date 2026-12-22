@@ -29,6 +29,7 @@ test('Chat bare origin uses /v1, keeps temperature zero and has no empty or impl
       messages: [{ role: 'user', content: '请只回复 OK' }],
       temperature: 0,
       stream: true,
+      stream_options: { include_usage: true },
     },
   })
   assert.equal(modelsUrl(prefixed), 'https://example.com/a/v1/models')
@@ -326,6 +327,39 @@ test('DashScope picks multimodal input from path, model, mode or images and reje
   assert.throws(() => buildRequest({ ...d, url: textUrl, images: [photo] }), /多模态/)
   assert.throws(() => buildRequest({ ...d, dashMode: 'text', images: [photo] }), /多模态/)
   assert.throws(() => buildRequest({ ...d, dashMode: 'text', url }), /多模态/)
+})
+
+test('streaming Chat requests usage unless explicitly disabled or omitted; other protocols and raw bodies stay intact', () => {
+  assert.deepEqual(buildRequest(draft('chat')).body.stream_options, { include_usage: true })
+  assert.deepEqual(buildRequest(draft('chat', { includeUsage: false })).body.stream_options, {
+    include_usage: false,
+  })
+  assert.ok(!('stream_options' in buildRequest(draft('chat', { includeUsage: 'omit' })).body))
+  for (const d of [
+    draft('chat', { stream: false }),
+    draft('responses'),
+    draft('messages'),
+    draft('dashscope'),
+  ]) {
+    const { body } = buildRequest(d)
+    assert.ok(!('stream_options' in body))
+    assert.ok(!('stream_options' in (body.parameters ?? {})))
+  }
+  const raw = { model: chat.model, stream: true, messages: [{ role: 'user', content: 'hello' }] }
+  assert.deepEqual(buildRequest({ ...chat, raw: JSON.stringify(raw) }).body, raw)
+})
+
+test('usage follows the effective stream flag and respects explicitly supplied stream options', () => {
+  const body = (params: Partial<Params>) => buildRequest(draft('chat', params)).body
+  assert.deepEqual(body({ extra: { stream_options: { other: 1 } } }).stream_options, {
+    include_usage: true,
+    other: 1,
+  })
+  assert.deepEqual(body({ extra: { stream_options: { include_usage: false } } }).stream_options, {
+    include_usage: false,
+  })
+  assert.ok(!('stream_options' in body({ extra: { stream: false } })))
+  assert.deepEqual(body({ stream: false, extra: { stream: true } }).stream_options, { include_usage: true })
 })
 
 test('Chat thinking format selects one representation and preserves false and explicit none', () => {

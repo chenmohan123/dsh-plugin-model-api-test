@@ -56,15 +56,16 @@ export function makeProbe(d: Draft, probe: Probe): Draft {
       break
     case 'thinking': {
       next.user = 'What is the smallest positive integer divisible by both 18 and 24? Give only the answer.'
-      const { stream, thinkingFormat, effort, budget, maxTokens, maxField, includeUsage } = d.params
+      const { stream, thinkingFormat, effort, budget, maxTokens, maxField } = d.params
       next.params = { stream, thinking: 'on', thinkingFormat, effort, budget, maxTokens, maxField }
-      if (d.protocol === 'chat' && stream) next.params.includeUsage = includeUsage
       if (d.protocol === 'messages' && budget !== undefined && maxTokens === undefined) {
         next.params.maxTokens = budget + 1024
       }
       break
     }
   }
+  if (!d.provider && d.protocol === 'chat' && d.params.stream && d.params.includeUsage !== undefined)
+    next.params.includeUsage = d.params.includeUsage
   return next
 }
 

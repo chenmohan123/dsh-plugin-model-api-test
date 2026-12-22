@@ -31,7 +31,7 @@ export function validShape(shape: Shape, value: unknown) {
 
 export function parameterIssue({ protocol, params: p, provider, model }: Draft) {
   if (provider) return
-  if (p.includeUsage !== undefined && (!p.stream || protocol !== 'chat')) return 'usage'
+  if (typeof p.includeUsage === 'boolean' && (!p.stream || protocol !== 'chat')) return 'usage'
   if (protocol === 'responses' && p.topK !== undefined) return 'topK'
   if (protocol === 'responses' && p.stop !== undefined) return 'stop'
   if (protocol === 'responses' || protocol === 'messages') {

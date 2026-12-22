@@ -1,5 +1,5 @@
 import type { Connection } from './types.ts'
-import { sensitive } from './credentials.ts'
+import { privateHeader, sensitive } from './credentials.ts'
 
 // Project the same URL for the save summary and the persisted connection.
 export function savedUrl(value: string): string | undefined {
@@ -28,6 +28,25 @@ function targetFields(c: Connection) {
 
 export function connectionTarget(c: Connection) {
   return JSON.stringify(Object.values(targetFields(c)))
+}
+
+// Metadata can be tenant-specific even when the credential binding is unchanged.
+// Match HTTP header names case-insensitively without storing a second copy of the headers.
+function routingHeaders(c: Connection) {
+  const fields = new Map<string, string>()
+  for (const [name, value] of Object.entries(c.headers)) {
+    if (!privateHeader(name, value)) fields.set(name.toLowerCase(), value.trim())
+  }
+  return fields
+}
+
+export function sameMetadataTarget(a: Connection, b: Connection) {
+  if (connectionTarget(a) !== connectionTarget(b)) return false
+  const left = routingHeaders(a),
+    right = routingHeaders(b)
+  if (left.size !== right.size) return false
+  for (const [key, value] of left) if (right.get(key) !== value) return false
+  return true
 }
 
 export function connectionSettings(c: Connection) {

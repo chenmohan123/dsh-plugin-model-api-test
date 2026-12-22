@@ -1,12 +1,16 @@
 import * as React from 'react'
-import { appendPiece, schedule, updateRun } from '../shared/jobs.ts'
+import { schedule, updateRun } from '../shared/jobs.ts'
 import type { Draft, Outcome, Piece, Probe, Translate } from '../shared/types.ts'
 import { call } from './api.ts'
-import { destination, type Row } from './state.ts'
+import { destination, type Row, type TestMode } from './state.ts'
+import { detailAddress } from './resultState.ts'
+import { setRun, skipPending, stopJob, type Runs } from './consoleState.ts'
+import { streamProgress, updateReading, type Reading, type StreamView } from './reasoning.ts'
 
 export interface Job {
   target: string
   label: string
+  modelName: string
   draft: Draft
   probe?: Probe
   expectOK: boolean
@@ -18,20 +22,29 @@ export interface Plan {
   interval: number
 }
 
-export function useRuns(t: Translate) {
-  const [rows, setRows] = React.useState<Row[]>([])
+export function useRuns(t: Translate, mode: TestMode, signature: string) {
+  const [runs, setRuns] = React.useState<Runs>({})
+  const current = runs[mode]
   const [busy, setBusy] = React.useState(false),
     [now, setNow] = React.useState(0)
-  const [batch, setBatch] = React.useState(false)
   const active = React.useRef<AbortController | null>(null)
   const controls = React.useRef(new Map<string, AbortController>())
   const clear = React.useCallback(() => {
-    active.current?.abort()
-    active.current = null
-    controls.current.clear()
-    setRows([])
-    setBusy(false)
-  }, [])
+    if (!active.current) setRuns((old) => setRun(old, mode, undefined))
+  }, [mode])
+  function setRows(update: (rows: Row[]) => Row[]) {
+    setRuns((old) => {
+      const snapshot = old[mode]
+      if (!snapshot) return old
+      return setRun(old, mode, { ...snapshot, rows: update(snapshot.rows) })
+    })
+  }
+  function stop(id?: string) {
+    if (!active.current) return
+    if (id) stopJob(active.current, controls.current, id)
+    else active.current.abort()
+    setRows((rows) => skipPending(rows, id))
+  }
   React.useEffect(
     () => () => {
       active.current?.abort()
@@ -51,7 +64,8 @@ export function useRuns(t: Translate) {
     const initial: Row[] = plan.jobs.map((j) => ({
       target: j.target,
       label: j.label,
-      address: destination(j.draft),
+      modelName: j.modelName,
+      address: plan.batch || j.probe || plan.jobs.length > 1 ? detailAddress(j.draft) : destination(j.draft),
       id: crypto.randomUUID(),
       text: '',
       reasoning: '',
@@ -62,9 +76,8 @@ export function useRuns(t: Translate) {
     }))
     controls.current = new Map(initial.map((r) => [r.id, new AbortController()]))
     setNow(Date.now())
-    setRows(initial)
+    setRuns((old) => setRun(old, mode, { rows: initial, batch: plan.batch, signature }))
     setBusy(true)
-    setBatch(plan.batch)
     const stale = new Set<string>()
     try {
       await schedule(
@@ -79,17 +92,18 @@ export function useRuns(t: Translate) {
           }
           const local = controls.current.get(id)
           if (!local || local.signal.aborted || stale.has(job.target)) {
+            controls.current.delete(id)
             update({ skipped: true })
             return
           }
           const signal = AbortSignal.any([group.signal, local.signal])
           const start = Date.now()
           update({ start })
-          let view = { text: '', reasoning: '', events: '' },
+          let view: StreamView = { text: '', reasoning: '', events: '' },
             frame = 0
           const progress = (piece: Piece) => {
             if (plan.batch) return
-            view = appendPiece(view, piece)
+            view = streamProgress(view, piece, Date.now())
             if (!frame)
               frame = requestAnimationFrame(() => {
                 frame = 0
@@ -113,6 +127,9 @@ export function useRuns(t: Translate) {
             }
           } finally {
             cancelAnimationFrame(frame)
+            controls.current.delete(id)
+            if (controls.current.size && [...controls.current.values()].every((ctrl) => ctrl.signal.aborted))
+              group.abort()
           }
           if (plan.batch) {
             outcome = {
@@ -138,12 +155,14 @@ export function useRuns(t: Translate) {
     }
   }
   return {
-    rows,
+    rows: current?.rows ?? [],
+    previous: !!current && current.signature !== signature,
     busy,
     now,
-    batch,
+    batch: current?.batch ?? mode === 'batch',
     start,
     clear,
-    stop: (id?: string) => (id ? controls.current.get(id)?.abort() : active.current?.abort()),
+    stop,
+    onReading: (id: string, reading: Reading) => setRows((rows) => updateReading(rows, id, reading)),
   }
 }

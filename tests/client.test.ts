@@ -274,6 +274,27 @@ test('turning off streaming omits stream-only settings and keeps sampling values
   assert.equal(toggleStream({ stream: false }, true).stream, true)
 })
 
+test('streaming usage defaults apply to re-enabled streams and unconfigured saved targets without mutating them', async () => {
+  const { toggleStream, requestSummary, edit } = await import('../src/client/state.ts')
+  const lib = batchTarget('chat', { stream: true })
+  const saved = resolveTarget('m', defaults(), lib, [])
+  assert.deepEqual(requestSummary(saved).params.stream_options, { include_usage: true })
+  assert.deepEqual(lib.models[0].params, { stream: true })
+  const off = toggleStream(saved.params, false)
+  assert.equal(buildRequest({ ...saved, params: off }).body.stream_options, undefined)
+  assert.deepEqual(buildRequest({ ...saved, params: toggleStream(off, true) }).body.stream_options, {
+    include_usage: true,
+  })
+  assert.equal(buildRequest(edit(saved, { protocol: 'messages' })).body.stream_options, undefined)
+  const disabled = resolveTarget(
+    'm',
+    defaults(),
+    batchTarget('chat', { stream: true, includeUsage: false }),
+    [],
+  )
+  assert.deepEqual(requestSummary(disabled).params.stream_options, { include_usage: false })
+})
+
 test('saving without opt-in drops duplicated key material even in nonstandard headers', async () => {
   const { configDraft } = await import('../src/client/state.ts')
   const d = {

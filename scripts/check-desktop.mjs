@@ -125,6 +125,7 @@ async function checkBoot(phase) {
       // A queued run remains valid if the only edit was to an unrelated template.
       const preview = await read('preview', { draft: selected })
       assert.equal(preview.headers.Authorization, 'Bearer <API_KEY>')
+      assert.deepEqual(preview.body.stream_options, { include_usage: true })
       const exported = await read('export')
       assert.ok(!JSON.stringify(exported).includes(draft.user))
       assert.equal(exported.templates, undefined)

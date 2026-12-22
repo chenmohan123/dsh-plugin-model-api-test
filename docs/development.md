@@ -1,8 +1,8 @@
 # 开发说明 / Development Guide
 
-本仓库使用 TypeScript、npm、Node.js `node:test`、esbuild 和 DSH 插件清单。`package.json` 当前声明插件版本 `0.1.1` 和 DSH 引擎范围 `^0.3.0-rc.3`。具体兼容性以实际验证记录为准。开发要求 Node.js 24 或更新版本。
+本仓库使用 TypeScript、npm、Node.js `node:test`、esbuild 和 DSH 插件清单。`package.json` 当前声明插件版本 `0.2.15` 和 DSH 引擎范围 `^0.3.0-rc.3`。具体兼容性以实际验证记录为准。开发要求 Node.js 24 或更新版本。
 
-This repository uses TypeScript, npm, Node.js `node:test`, esbuild, and a DSH plugin manifest. `package.json` declares plugin version `0.1.1` and DSH engine range `^0.3.0-rc.3`. Check the verification records for tested versions. Development requires Node.js 24 or newer.
+This repository uses TypeScript, npm, Node.js `node:test`, esbuild, and a DSH plugin manifest. `package.json` declares plugin version `0.2.15` and DSH engine range `^0.3.0-rc.3`. Check the verification records for tested versions. Development requires Node.js 24 or newer.
 
 ## 获取依赖与验证 / Install dependencies and verify
 
@@ -24,11 +24,12 @@ Inside a DSH Desktop development session, run `npm run check:desktop` after pack
 
 ## 发布步骤 / Preparing a release
 
-1. 核对 MIT 署名、版本号、变更记录和已验证的 DSH 版本。用脱敏截图补充用户文档。只记录授权后实际验证过的提供商和模型。
-2. 在 GitHub 创建对应版本的 Git 标签，例如 `v0.1.1`。手动运行 **Prepare draft release**，指定已有标签。工作流从仓库信息生成主页、问题反馈及源码字段，检查版本和 SHA-256 后创建草稿。
-3. 下载草稿中的 ZIP，在干净环境验证安装、启动、停用和卸载，检查已知限制后再发布。
+1. 核对 MIT 署名、版本号、变更记录、已验证的 DSH 版本和两份 README 的主图、下载链接。主图使用示例数据，不作为真实服务商的测试证据。
+2. 在 GitHub 创建对应版本的 Git 标签，例如 `v0.2.15`。可手动运行 **Prepare draft release**，指定已有标签；也可将同一提交生成的 ZIP 和 SHA-256 校验文件上传到草稿。
+3. 核对下载的 ZIP 与本地验证过的包一致，在干净环境验证安装和卸载，写明已知限制后再发布。
+4. npm 发布前执行 `npm pack --dry-run`，核对构建入口、清单、语言文件、主图、说明与许可。只发布已核对的版本，不要将源码归档当作可安装包。
 
-Review attribution, version, changelog, verified DSH versions and sanitized screenshots. Create a matching version tag and dispatch **Prepare draft release** with that tag. The workflow uses the GitHub repository for package links. Verify the draft ZIP on a clean installation and document tested providers and limitations before publishing.
+Check attribution, version, release notes, DSH compatibility and README links. The cover uses illustrative data. Tag the release commit, then dispatch **Prepare draft release** or upload its verified ZIP and checksum to a draft. Verify the downloaded ZIP in isolation and document any limitations. Inspect `npm pack --dry-run` before publishing the npm package.
 
 ## 代码边界 / Code boundaries
 
@@ -46,9 +47,9 @@ Review attribution, version, changelog, verified DSH versions and sanitized scre
 
 ## 发布包与验证边界 / Release package and verification boundary
 
-安装用户可使用本地生成的 `dsh-plugin-model-api-test-0.1.1.zip`，或在正式发布后从 GitHub Releases 下载。解压后，在 DSH 的 **插件 → 添加插件 → 本地目录** 选择直接包含 `package.json` 清单的目录。GitHub 自动生成的源码压缩包需要先构建。
+安装用户可使用本地生成的 `dsh-plugin-model-api-test-0.2.15.zip`，或从 [GitHub Releases](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases) 下载。解压后，在 DSH 的 **插件 → 添加插件 → 本地目录** 选择直接包含 `package.json` 清单的目录。GitHub 自动生成的源码压缩包需要先构建。
 
-Build `dsh-plugin-model-api-test-0.1.1.zip` locally or download it from GitHub Releases once published. Extract it and use DSH's **Plugins → Add Plugin → Local Directory** to select the directory containing the `package.json` manifest. GitHub source archives require a build first.
+Build `dsh-plugin-model-api-test-0.2.15.zip` locally or download it from [GitHub Releases](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases). Extract it and use DSH's **Plugins → Add Plugin → Local Directory** to select the directory containing the `package.json` manifest. GitHub source archives require a build first.
 
 真实服务商测试、实际桌面兼容性、发布包安装和 GitHub 发布状态必须分别记录实际证据。本地单元测试、manifest 中的版本范围或生成 ZIP 本身都不能替代这些验证。
 

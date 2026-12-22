@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { test, type TestContext } from 'node:test'
 import { crc32, inflateSync } from 'node:zlib'
 import { discover, judgeProbe, makeProbe } from '../src/discovery/index.ts'
+import { modelInfo } from '../src/discovery/metadata.ts'
 import type { Decoded, Draft, Probe } from '../src/shared/types.ts'
 
 function draft(patch: Partial<Draft> = {}): Draft {
@@ -115,6 +116,164 @@ test('OpenAI detail encodes the model as one segment without changing query or o
     await assert.rejects(discover(draft({ model: invalid }), url, {}, fresh(), true))
   }
   assert.deepEqual(paths, ['/v1/models/vendor%2Fmini%3Fx%3D1%23v?region=two'])
+})
+
+test('a missing detail falls back to the configured catalog, matches the exact ID and stops on its page', async (t) => {
+  const seen: string[] = []
+  const base = await local(t, (req, res) => {
+    seen.push(`${req.method} ${req.url} ${req.headers['x-tenant']}`)
+    if (seen.length === 1) return res.writeHead(404).end('not a public error message')
+    if (seen.length === 2)
+      return res.end(
+        JSON.stringify({
+          data: [{ id: 'vendor/Mini', name: 'vendor/mini' }, { id: 'vendor/mini-v2' }],
+          has_more: true,
+          last_id: 'x&y',
+        }),
+      )
+    if (seen.length === 3)
+      return res.end(
+        JSON.stringify({
+          id: 'page-id',
+          data: [{ id: 'vendor/mini', max_model_len: 262144, supports_vision: false }],
+          has_more: true,
+          last_id: 'unused',
+        }),
+      )
+    res.writeHead(500).end()
+  })
+  const list = await discover(
+    draft({ model: ' vendor/mini ' }),
+    base + '/gateway/models/?region=one',
+    { 'x-tenant': 'blue' },
+    fresh(),
+    true,
+  )
+  assert.deepEqual(seen, [
+    'GET /gateway/models/vendor%2Fmini?region=one blue',
+    'GET /gateway/models/?region=one blue',
+    'GET /gateway/models/?region=one&after=x%26y blue',
+  ])
+  assert.equal(list.length, 1)
+  assert.equal(list[0].id, 'vendor/mini')
+  assert.equal(list[0].source, 'catalog')
+  assert.equal(list[0].context, 262144)
+  assert.equal(list[0].vision, false)
+})
+
+test('405 uses the protocol-specific list form for Responses, Messages and DashScope', async (t) => {
+  const paths: string[] = []
+  const base = await local(t, (req, res) => {
+    paths.push(req.url!)
+    const url = new URL(req.url!, 'http://localhost')
+    if (url.pathname.endsWith('/sample') || url.searchParams.has('model')) return res.writeHead(405).end()
+    if (url.pathname === '/dash')
+      return res.end(JSON.stringify({ output: { models: [{ model: 'sample' }], total: 1 } }))
+    if (url.pathname === '/messages' && !url.searchParams.has('after_id'))
+      return res.end(JSON.stringify({ data: [{ id: 'other' }], has_more: true, last_id: 'other' }))
+    res.end(JSON.stringify({ data: [{ id: 'sample' }] }))
+  })
+  for (const protocol of ['responses', 'messages', 'dashscope'] as const) {
+    const url = base + (protocol === 'dashscope' ? '/dash?page_size=4' : '/' + protocol)
+    const list = await discover(draft({ protocol }), url, {}, fresh(), true)
+    assert.deepEqual(
+      list.map((m) => [m.id, m.source]),
+      [['sample', 'catalog']],
+    )
+  }
+  assert.deepEqual(paths, [
+    '/responses/sample',
+    '/responses',
+    '/messages/sample',
+    '/messages',
+    '/messages?after_id=other',
+    '/dash?page_size=4&model=sample&page_no=1',
+    '/dash?page_size=4&page_no=1',
+  ])
+})
+
+test('unsupported metadata or an unmatched list is empty only for detail, not an error on the inference target', async (t) => {
+  const paths: string[] = []
+  const base = await local(t, (req, res) => {
+    paths.push(req.url!)
+    if (req.url === '/other')
+      return res.end(JSON.stringify({ data: [{ id: 'SAMPLE', name: 'sample' }, { id: 'sample:latest' }] }))
+    res.writeHead(req.url === '/missing' ? 405 : 404).end('private')
+  })
+  for (const path of ['/other', '/missing'])
+    assert.deepEqual(await discover(draft(), base + path, {}, fresh(), true), [])
+  await assert.rejects(discover(draft(), base + '/missing', {}, fresh(), false), /HTTP 405/)
+  assert.deepEqual(paths, ['/other/sample', '/other', '/missing/sample', '/missing', '/missing'])
+})
+
+test('authentication, permission, rate limits, redirects and server errors never become missing metadata', async (t) => {
+  let count = 0
+  const base = await local(t, (req, res) => {
+    count++
+    const [, stage, code] = req.url!.split('/')
+    const status = stage === 'fallback' && req.url!.endsWith('/sample') ? 404 : Number(code)
+    res.writeHead(status, { location: '/should-not-follow' }).end('private response text')
+  })
+  for (const stage of ['detail', 'fallback'])
+    for (const status of [401, 403, 429, 302, 500, 503]) {
+      const before = count
+      await assert.rejects(
+        discover(draft(), `${base}/${stage}/${status}`, {}, fresh(), true),
+        (err: Error) => err.message.includes(`HTTP ${status}`) && !err.message.includes('private'),
+      )
+      assert.equal(count - before, stage === 'detail' ? 1 : 2)
+    }
+})
+
+test('fallback preserves cancellation, cursor checks, malformed responses and the entry budget', async (t) => {
+  const ctrl = new AbortController()
+  const base = await local(t, (req, res) => {
+    if (req.url!.endsWith('/sample')) return res.writeHead(404).end()
+    if (req.url === '/cancel') {
+      ctrl.abort()
+      return res.end()
+    }
+    if (req.url === '/size') return res.end(JSON.stringify({ data: Array(10001).fill({ id: 'sample' }) }))
+    if (req.url === '/invalid') return res.end('private invalid body')
+    if (req.url === '/later?after=cursor') return res.writeHead(404).end()
+    res.end(JSON.stringify({ data: [{ id: 'other' }], has_more: true, last_id: 'cursor' }))
+  })
+  const lookup = (path: string, signal = fresh()) => discover(draft(), base + path, {}, signal, true)
+  await assert.rejects(lookup('/cancel', ctrl.signal), { name: 'AbortError' })
+  await assert.rejects(lookup('/size'), /entry limit/)
+  await assert.rejects(lookup('/invalid'), /Invalid JSON/)
+  await assert.rejects(lookup('/loop'), /Repeated model catalog page cursor/)
+  await assert.rejects(lookup('/later'), /HTTP 404/)
+})
+
+test('local inference limits may be split across the root and model_info, independently of position embeddings', () => {
+  const info = modelInfo({
+    id: 'local',
+    max_model_len: 32768,
+    max_input_tokens: 30000,
+    model_info: { max_output_tokens: 2048, max_position_embeddings: 131072 },
+  })!
+  assert.equal(info.context, 32768)
+  assert.equal(info.maxInput, 30000)
+  assert.equal(info.maxOutput, 2048)
+  assert.equal(info.maxPositionEmbeddings, 131072)
+  assert.equal(modelInfo({ id: 'x', model_info: { max_context_length: 65536 } })?.context, 65536)
+  assert.equal(modelInfo({ id: 'x', context_length: 16384, model_info: { context_window: 0 } })?.context, 16384)
+  assert.equal(modelInfo({ id: 'x', context_length: 131072, max_model_len: 8192 })?.context, 8192)
+  assert.equal(modelInfo({ id: 'x', max_context_length: 4096 })?.context, 4096)
+  const architecture = modelInfo({ id: 'named-128k', max_position_embeddings: 131072 })!
+  assert.equal(architecture.maxPositionEmbeddings, 131072)
+  assert.equal(architecture.context, undefined)
+  for (const invalid of [0, -2, 1.25, Number.MAX_SAFE_INTEGER + 1, '128K', null, true, {}]) {
+    const row = modelInfo({
+      id: 'x',
+      max_model_len: invalid,
+      max_context_length: invalid,
+      max_position_embeddings: invalid,
+    })!
+    assert.equal(row.context, undefined)
+    assert.equal(row.maxPositionEmbeddings, undefined)
+  }
 })
 
 test('OpenAI-compatible providers may explicitly report unsupported features and a separate output ceiling', async (t) => {
@@ -373,6 +532,17 @@ function decoded(patch: Partial<Decoded>): Decoded {
 }
 
 const probes: Probe[] = ['connect', 'vision', 'structured', 'tools', 'thinking']
+
+test('streaming Chat probes honour usage exclusions without copying arbitrary request fields', () => {
+  for (const includeUsage of [false, 'omit'] as const) {
+    const d = draft({ params: { stream: true, includeUsage, extra: { private: 'excluded' } } })
+    for (const kind of probes) {
+      const next = makeProbe(d, kind)
+      assert.equal(next.params.includeUsage, includeUsage)
+      assert.equal(next.params.extra, undefined)
+    }
+  }
+})
 
 test('all probes discard prompts, raw mode, photos and custom body fields while preserving the target and credentials', () => {
   const d = draft({

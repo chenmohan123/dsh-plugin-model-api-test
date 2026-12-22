@@ -1,21 +1,26 @@
 import * as React from 'react'
 import type { Draft, Library, ModelInfo, Translate } from '../shared/types.ts'
-import { savedDraft } from '../shared/jobs.ts'
+import { normalizeWindows } from '../shared/contextWindow.ts'
+import { parseWindowInput } from './contextWindow.ts'
 import { api } from './api.ts'
 import { Modal } from './ui.tsx'
 import { protocols } from './state.ts'
+import { expandConnection } from './consoleState.ts'
+import { savedMetadata } from './overlays.ts'
 import { connectionLabel, displayName, modelTitle } from './sources.ts'
-import { changeRows, hasEnteredCredentials, prepareSave, saveAddress, type SaveFields } from './save.ts'
+import { changeRows, credentialControl, draftAfterSave, prepareSave, saveAddress } from './save.ts'
 
-interface Props {
+type Props = {
   t: Translate
   lib: Library
   d: Draft
   info?: ModelInfo
   close: () => void
-  refresh: (lib: Library) => void
-  load: (d: Draft) => void
-}
+  refresh: (lib: Library, editedId?: string) => void
+} & (
+  | { libraryAction?: undefined; load: (d: Draft) => void; onSaved?: never }
+  | { libraryAction: 'edit' | 'duplicate'; load?: never; onSaved: (name: string) => void }
+)
 
 function Choice({
   label,
@@ -41,19 +46,22 @@ function Choice({
   )
 }
 
-export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
+export function SaveModel({ t, lib, d, info, close, refresh, load, libraryAction, onSaved }: Props) {
   const existing = lib.models.find((m) => m.id === d.modelId)
   const connection = lib.connections.find((c) => c.id === d.connectionId)
   const linked = connection ? lib.models.filter((m) => m.connectionId === connection.id) : []
-  const [copy, setCopy] = React.useState(false)
+  const [copy, setCopy] = React.useState(libraryAction === 'duplicate')
   const [separate, setSeparate] = React.useState(false)
   const [name, setName] = React.useState(existing?.name ?? d.model)
   const [copyName, setCopyName] = React.useState<string>()
   const [alias, setAlias] = React.useState(connection?.name ?? URL.parse(d.url)?.host ?? '')
   const [independentName, setIndependentName] = React.useState<string>()
-  const [context, setContext] = React.useState(String((info ?? existing?.info)?.context ?? ''))
+  const windows = info ? normalizeWindows(info) : savedMetadata(d, lib)
+  const [context, setContext] = React.useState(() => String(windows?.localContext ?? ''))
   const [note, setNote] = React.useState(existing?.note ?? '')
-  const [credential, setCredential] = React.useState<SaveFields['credential']>('keep')
+  const [rememberNew, setRememberNew] = React.useState(true)
+  const [rememberExisting, setRememberExisting] = React.useState(false)
+  const credentialHint = React.useId()
   const [review, setReview] = React.useState<ReturnType<typeof prepareSave>>()
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -63,32 +71,36 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
   const connectionName = separate
     ? (independentName ?? (alias === connection?.name ? alias + t(' 副本', ' copy') : alias))
     : alias
-  const prepared =
-    review ??
-    prepareSave(
-      lib,
-      d,
-      { copy, separate, name: editName, connectionName, context, note, credential },
-      info,
-      t('手填', 'Manual'),
-    )
+  const { entered, newConnection, credential } = credentialControl(
+    d,
+    separate,
+    rememberNew,
+    rememberExisting ? 'remember' : 'keep',
+  )
+  const fields = { copy, separate, name: editName, connectionName, context, note, credential }
+  const prepared = review ?? prepareSave(lib, d, fields, info)
   const { action, impact } = prepared
   const rows = connection ? changeRows(connection, prepared, t, d) : []
   const otherCount = impact.others.length
   const renameOnly = rows.length === 1 && rows[0].field === 'name'
-  const entered = hasEnteredCredentials(d)
   const oldKey = !!connection?.hasKey && !separate
+  const [expanded, setExpanded] = React.useState(() =>
+    expandConnection(!!connection, separate, entered, rows.length),
+  )
   const newModel = copy || !existing
   const endpoint = saveAddress(d.url, d)
   const addressInvalid = !d.provider && (!endpoint || (!!d.listUrl && !saveAddress(d.listUrl, d)))
-  const invalidContext = !!context && (!Number.isSafeInteger(+context) || +context <= 0)
+  const invalidContext = parseWindowInput(context) === null
   const invalid =
     !d.model.trim() ||
     addressInvalid ||
     !editName.trim() ||
     (!d.provider && !connectionName.trim()) ||
     invalidContext
-  const confirmLabel = t('确认更新共享连接', 'Confirm shared update')
+  const removing = impact.credential === 'clear' || impact.credential === 'detach'
+  const confirmLabel = removing
+    ? t('确认清除并保存', 'Clear credentials and save')
+    : t('确认更新共享连接', 'Confirm shared update')
 
   React.useLayoutEffect(() => {
     if (review) reviewHeading.current?.focus()
@@ -96,14 +108,22 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
 
   function chooseConnection(next: boolean) {
     setSeparate(next)
-    setCredential('keep')
+    setExpanded(true)
+    setRememberExisting(false)
     setReview(undefined)
     setError('')
   }
   function back() {
     setReview(undefined)
+    setExpanded(true)
     setError('')
     requestAnimationFrame(() => aliasInput.current?.focus())
+  }
+  function reviewClear() {
+    if (busy || invalid || !impact.canKeep || action.remember) return
+    setError('')
+    const clear = credentialControl(d, separate, rememberNew, 'clear')
+    setReview(prepareSave(lib, d, { ...fields, credential: clear.credential }, info))
   }
   async function submit() {
     if (busy || invalid) return
@@ -114,18 +134,21 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
     }
     setBusy(true)
     try {
-      const next = await api<Library>('library', review ? { ...action, confirmShared: true } : action)
+      const next = await api<Library>(
+        'library',
+        review && otherCount ? { ...action, confirmShared: true } : action,
+      )
       const m = next.models.find((x) =>
         action.draft.modelId ? x.id === action.draft.modelId : !lib.models.some((old) => old.id === x.id),
       )
+      if (libraryAction) {
+        refresh(next, m?.id)
+        onSaved(displayName(action.name))
+        return close()
+      }
       refresh(next)
       if (!m) return close()
-      const saved = savedDraft(d, next, m.id)
-      if (!action.remember && !action.clearKey && !separate) {
-        saved.key = d.key
-        saved.headers = d.headers
-      }
-      load(saved)
+      load(draftAfterSave(d, next, m.id, action))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -185,6 +208,14 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
               <span key={m.id}>{m.name}</span>
             ))}
           </div>
+          {impact.resetsMetadata && (
+            <small>
+              {t(
+                '将清除这些模型在原连接下的资料（含上下文窗口），保留生成参数和备注。',
+                'Previous metadata, including context windows, will be cleared for these models. Generation settings and notes are kept.',
+              )}
+            </small>
+          )}
         </div>
       )}
     </div>
@@ -192,7 +223,17 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
 
   return (
     <Modal
-      title={review ? t('核对共享连接变更', 'Review shared changes') : t('保存模型', 'Save model')}
+      title={
+        review
+          ? removing
+            ? t('确认清除已保存的凭据', 'Confirm removal of saved credentials')
+            : t('核对共享连接变更', 'Review shared changes')
+          : libraryAction === 'edit'
+            ? t('编辑模型', 'Edit model')
+            : libraryAction === 'duplicate'
+              ? t('复制模型', 'Duplicate model')
+              : t('保存模型', 'Save model')
+      }
       t={t}
       close={review ? back : close}
       busy={busy}
@@ -211,28 +252,49 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
                   : displayName(editName)}
               </p>
             </div>
-            {summary}
-            <div className="mat-separateHint">
-              <div>
-                <b>{t('只想对这个模型生效？', 'Only for this model?')}</b>
-                <small>
-                  {t(
-                    '独立连接保留原连接和其他模型的设置，不复制已保存的凭据。',
-                    'Keep the original connection unchanged. Saved credentials are not copied.',
+            {removing && (
+              <p role="alert">
+                {impact.credential === 'detach'
+                  ? t(
+                      '连接目标已更改。确认保存将清除原凭据，不会将其用于新目标。',
+                      'The target changed. Saving will remove the old credentials without using them on the new target.',
+                    )
+                  : t(
+                      '确认后将保存本次修改，并清除该连接的密钥和敏感请求头。需要认证时须重新输入。',
+                      'Confirming saves these changes and removes the API key and private headers from this connection. You will need to re-enter them for authentication.',
+                    )}
+                {impact.credential === 'detach' &&
+                  entered &&
+                  t(
+                    ' 本次输入仅供当前草稿临时使用，不会保存。',
+                    ' This draft can still use the new input temporarily. It will not be saved.',
                   )}
-                </small>
+              </p>
+            )}
+            {summary}
+            {!!otherCount && (
+              <div className="mat-separateHint">
+                <div>
+                  <b>{t('只想对这个模型生效？', 'Only for this model?')}</b>
+                  <small>
+                    {t(
+                      '独立连接保留原连接和其他模型的设置，不复制已保存的凭据。',
+                      'Keep the original connection unchanged. Saved credentials are not copied.',
+                    )}
+                  </small>
+                </div>
+                <button onClick={() => chooseConnection(true)}>
+                  {t('改用独立连接', 'Use a separate connection')}
+                </button>
               </div>
-              <button onClick={() => chooseConnection(true)}>
-                {t('改用独立连接', 'Use a separate connection')}
-              </button>
-            </div>
+            )}
           </>
         ) : (
           <>
             <section className="mat-saveSection">
               <div className="mat-line">
                 <h3>{t('模型设置', 'Model settings')}</h3>
-                {existing && (
+                {existing && !libraryAction && (
                   <Choice
                     label={t('保存方式', 'Save mode')}
                     options={[t('更新当前模型', 'Update model'), t('另存为新模型', 'Save as new')]}
@@ -251,18 +313,25 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
                   />
                 </label>
                 <label>
-                  {t('上下文窗口', 'Context window')}
+                  {t('本地上下文窗口', 'Local context window')}
                   <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    placeholder={t('选填', 'Optional')}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder={t('跟随服务端', 'Follow server')}
                     aria-invalid={invalidContext}
                     value={context}
                     onChange={(e) => setContext(e.target.value)}
                   />
                 </label>
               </div>
+              <small>
+                {t('服务端上下文窗口：', 'Server context window: ')}
+                {windows?.context?.toLocaleString('en-US') ?? t('未提供', 'Not provided')}
+                {t(
+                  '。本地值仅供显示，留空跟随服务端。',
+                  '. Local values are for display only. Leave blank to follow the server.',
+                )}
+              </small>
               {invalidContext && (
                 <small role="alert" className="mat-warn">
                   {t('上下文须为正整数。', 'Enter a positive integer for context.')}
@@ -290,98 +359,109 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
                     />
                   )}
                 </div>
-                <label>
-                  {t('连接名称', 'Connection name')}{' '}
-                  <span className="mat-hint">{t('仅用于识别', 'Display only')}</span>
-                  <input
-                    ref={aliasInput}
-                    value={connectionName}
-                    onChange={(e) => (separate ? setIndependentName : setAlias)(e.target.value)}
-                  />
-                </label>
-                <div className="mat-endpoint">
-                  <span>{t('接口地址', 'Endpoint')}</span>
-                  <code>{endpoint || '—'}</code>
-                  <small>
-                    {protocols[d.protocol]} · {d.timeout} s
-                  </small>
-                </div>
-                {connection && !separate && (
-                  <details className="mat-linked">
-                    <summary>
-                      {t(
-                        `当前关联 ${linked.length} 个模型 · 查看共享设置`,
-                        `${linked.length} linked model(s) · Shared settings`,
-                      )}
-                    </summary>
-                    <div className="mat-chips">
-                      {linked.map((m) => (
-                        <span key={m.id}>{modelTitle(m, lib)}</span>
-                      ))}
-                    </div>
+                <details
+                  className="mat-foldConnection"
+                  open={expanded}
+                  onToggle={(e) => setExpanded(e.currentTarget.open)}
+                >
+                  <summary>
+                    {displayName(connectionName) || t('连接名称', 'Connection name')}
+                    <small>{endpoint || '—'}</small>
+                  </summary>
+                  <div className="mat-stack">
+                    <label>
+                      {t('连接名称', 'Connection name')}{' '}
+                      <span className="mat-hint">{t('仅用于识别', 'Display only')}</span>
+                      <input
+                        ref={aliasInput}
+                        value={connectionName}
+                        onChange={(e) => (separate ? setIndependentName : setAlias)(e.target.value)}
+                      />
+                    </label>
                     <small>
-                      {t(
-                        '共享连接名称、协议、接口与列表地址、调用路径、认证、请求头、凭据和超时。温度、输出上限等生成参数由各模型单独保存。',
-                        'Models share the alias, protocol, endpoints, path, authentication, headers, credentials and timeout. Generation settings such as temperature and output limit belong to each model.',
-                      )}
+                      {protocols[d.protocol]} · {d.timeout} s
                     </small>
-                  </details>
+                    {connection && !separate && (
+                      <details className="mat-linked">
+                        <summary>
+                          {t(
+                            `当前关联 ${linked.length} 个模型 · 查看共享设置`,
+                            `${linked.length} linked model(s) · Shared settings`,
+                          )}
+                        </summary>
+                        <div className="mat-chips">
+                          {linked.map((m) => (
+                            <span key={m.id}>{modelTitle(m, lib)}</span>
+                          ))}
+                        </div>
+                        <small>
+                          {t(
+                            '共享连接名称、协议、接口与列表地址、调用路径、认证、请求头、凭据和超时。温度、输出上限等生成参数由各模型单独保存。',
+                            'Models share the alias, protocol, endpoints, path, authentication, headers, credentials and timeout. Generation settings such as temperature and output limit belong to each model.',
+                          )}
+                        </small>
+                      </details>
+                    )}
+                  </div>
+                </details>
+                {impact.canKeep && (
+                  <div className="mat-line mat-storedCredentials">
+                    <span>{t('已保存凭据', 'Credentials saved')}</span>
+                    <button type="button" disabled={invalid || action.remember} onClick={reviewClear}>
+                      {t('清除已保存的凭据…', 'Clear saved credentials…')}
+                    </button>
+                  </div>
+                )}
+                {entered && (
+                  <div className="mat-saveCredentials">
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-describedby={credentialHint}
+                        checked={action.remember}
+                        onChange={(e) =>
+                          (newConnection ? setRememberNew : setRememberExisting)(e.target.checked)
+                        }
+                      />
+                      {oldKey
+                        ? t('用本次输入替换已保存的凭据', 'Replace saved credentials with this input')
+                        : t(
+                            '记住本次输入的密钥和敏感请求头',
+                            'Remember the API key and private headers entered here',
+                          )}
+                    </label>
+                    <small id={credentialHint}>
+                      {action.remember && oldKey
+                        ? t(
+                            '将替换整组凭据，未重新输入的密钥或敏感头也会移除。',
+                            'This replaces the entire set. Any keys or private headers you omit will be removed.',
+                          )
+                        : action.remember
+                          ? t(
+                              '凭据由本机 DSH 管理，不随配置导出。',
+                              'DSH manages credentials locally and excludes them from exports.',
+                            )
+                          : impact.canKeep
+                            ? t(
+                                '保留原凭据，不保存本次输入。',
+                                'Keep the saved credentials without saving this input.',
+                              )
+                            : t(
+                                '不保存本次输入的密钥和敏感请求头。',
+                                'The entered key and private headers will not be saved.',
+                              )}
+                    </small>
+                  </div>
                 )}
                 {separate && (
                   <small>
                     {t(
-                      '为此模型新建连接。原连接保持不变，已保存的凭据不会复制。',
-                      'Creates a connection for this model. The original stays unchanged and saved credentials are not copied.',
-                    )}
-                  </small>
-                )}
-                {(impact.canKeep || entered) && (
-                  <label className="mat-saveCredentials">
-                    <span>{t('密钥和敏感请求头', 'API key and private headers')}</span>
-                    <select
-                      value={credential}
-                      onChange={(e) => setCredential(e.target.value as SaveFields['credential'])}
-                    >
-                      <option value="keep">
-                        {impact.canKeep
-                          ? t('保留已保存的凭据', 'Keep saved credentials')
-                          : t('不保存本次输入', 'Do not save the entered credentials')}
-                      </option>
-                      {entered && (
-                        <option value="remember">
-                          {oldKey
-                            ? t('用本次输入替换原凭据', 'Replace with the entered credentials')
-                            : t('保存本次输入', 'Save the entered credentials')}
-                        </option>
-                      )}
-                      {impact.canKeep && (
-                        <option value="clear">{t('清除已保存的凭据', 'Clear saved credentials')}</option>
-                      )}
-                    </select>
-                  </label>
-                )}
-                {entered && action.remember && oldKey && (
-                  <small>
-                    {t(
-                      '保存会替换整组凭据，未重新输入的密钥或敏感头也会移除。',
-                      'The entire credential set will be replaced. Omitted keys and private headers will be removed.',
+                      '原连接不变，已保存的凭据不会复制。',
+                      'The original connection is unchanged. Saved credentials are not copied.',
                     )}
                   </small>
                 )}
                 {summary}
-                {connection && !separate && !rows.length && (
-                  <span className="mat-unchanged" role="status">
-                    {newModel
-                      ? t(
-                          '新模型将复用原连接，连接设置不变。',
-                          'The new model will reuse this connection without changing it.',
-                        )
-                      : t(
-                          '本次只保存当前模型，连接设置不变。',
-                          'Only this model will be saved. Connection settings stay unchanged.',
-                        )}
-                  </span>
-                )}
               </section>
             )}
             {(!d.model.trim() || addressInvalid) && (
@@ -400,14 +480,6 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
           </div>
         )}
         <div className="mat-saveFooter">
-          {!review && (
-            <small>
-              {t(
-                '不保存提示词、图片、原始请求和回答。',
-                'Prompts, images, raw requests and replies are excluded.',
-              )}
-            </small>
-          )}
           <div className="mat-actions">
             <button onClick={review ? back : close}>
               {review ? t('返回编辑', 'Back') : t('取消', 'Cancel')}
@@ -418,7 +490,9 @@ export function SaveModel({ t, lib, d, info, close, refresh, load }: Props) {
                 : review
                   ? confirmLabel
                   : impact.confirm
-                    ? t('核对共享变更', 'Review changes')
+                    ? removing
+                      ? t('核对凭据变更', 'Review credential changes')
+                      : t('核对共享变更', 'Review changes')
                     : newModel
                       ? t('保存新模型', 'Save new model')
                       : t('保存更改', 'Save changes')}

@@ -1,25 +1,56 @@
 import * as React from 'react'
 import css from './style.css'
 import type { Draft, Library, ModelInfo, Probe, Template, Translate, WireRequest } from '../shared/types.ts'
-import { builtins, defaults } from '../shared/defaults.ts'
-import { savedDraft } from '../shared/jobs.ts'
+import { defaults } from '../shared/defaults.ts'
+import { connectionDraft } from '../shared/jobs.ts'
 import { makeProbe } from '../discovery/probes.ts'
 import { buildRequest } from '../protocols/request.ts'
 import { Advanced, PromptEditor } from '../editor/index.tsx'
 import { ConnectionBar } from './Connection.tsx'
 import { LibraryDialog, type LibraryPanel } from './Library.tsx'
-import { currentSource, displayName, modelLabel } from './sources.ts'
-import { Batch, Result } from './Results.tsx'
-import { Info, Modal, RequestView } from './ui.tsx'
+import { currentSource, displayName, modelLabel, modelTitle } from './sources.ts'
+import { Results } from './Results.tsx'
+import { Glyph, ModeBar, ModelTree } from './Console.tsx'
+import { applyTemplate, editPromptForm, expectsOK, promptForm } from './prompts.ts'
+import { TemplateMenu } from './TemplateMenu.tsx'
+import {
+  cleanTargets,
+  countCalls,
+  draftChoice,
+  duplicateTarget,
+  editorIssue,
+  enterMode,
+  hasCurrentOverlap,
+  initialTargets,
+  manualDraft,
+  modelEntry,
+  modelGroups,
+  pinCurrentTargets,
+  promptDraft,
+  runSignature,
+  selectTarget,
+  startingDraft,
+  targetLabels,
+} from './consoleState.ts'
+import { Modal, RequestView } from './ui.tsx'
+import { ModelInfoDialog } from './ModelInfoDialog.tsx'
+import {
+  afterModelEdit,
+  detailResult,
+  knownMetadata,
+  listMatch,
+  savedMetadata,
+  savedTarget,
+  type DetailResult,
+} from './overlays.ts'
+import { applyWindow, contextAction, contextBadge, sameWindowDraft, recoverWindow } from './contextWindow.ts'
 import { api } from './api.ts'
 import {
   canFocusDefault,
-  dshId,
   edit,
   empty,
   labels,
   overrides,
-  promptOnly,
   protocols,
   rawChanged,
   requestSummary,
@@ -36,35 +67,56 @@ type Confirmation = Plan & { targets: (Job & ReturnType<typeof requestSummary>)[
 
 export function App({ en }: { en: boolean }) {
   const t = React.useCallback<Translate>((zh, english) => (en ? english : zh), [en])
-  const [d, set] = React.useState(() => defaults(en)),
+  const [form, setForm] = React.useState(() => promptForm(defaults(en))),
     [lib, setLib] = React.useState<Library>(empty)
+  const d = form.draft
+  // Connection and parameter updates replace only the active request, never the parked prompt drafts.
+  function set(update: React.SetStateAction<Draft>) {
+    setForm((old) => ({ ...old, draft: typeof update === 'function' ? update(old.draft) : update }))
+  }
   const [catalog, setCatalog] = React.useState<ModelInfo[]>([]),
     [models, setModels] = React.useState<ModelInfo[]>([])
-  const [info, setInfo] = React.useState<ModelInfo>(),
+  const [lookup, setLookup] = React.useState<DetailResult>(),
     [preview, setPreview] = React.useState<WireRequest>()
+  const [detailError, setDetailError] = React.useState('')
   const [panel, setPanel] = React.useState<LibraryPanel>(),
-    [dialog, setDialog] = React.useState<'info' | 'list' | 'probe' | 'preview' | 'confirm'>()
+    [dialog, setDialog] = React.useState<
+      'info' | 'list' | 'probe' | 'preview' | 'confirm' | 'reset' | 'models' | 'targets'
+    >()
+  const [savedTemplate, setSavedTemplate] = React.useState('')
+  React.useEffect(() => {
+    if (!savedTemplate) return
+    const id = window.setTimeout(() => setSavedTemplate(''), 2400)
+    return () => window.clearTimeout(id)
+  }, [savedTemplate])
   const [query, setQuery] = React.useState(''),
     [note, setNote] = React.useState(''),
     [error, setError] = React.useState('')
-  const [mode, setMode] = React.useState<TestMode>('quick'),
-    [targets, setTargets] = React.useState(['current'])
+  const [mode, setMode] = React.useState<TestMode>('quick')
+  const [selections, setSelections] = React.useState<Partial<Record<TestMode, string[]>>>({})
+  const [pane, setPane] = React.useState<'input' | 'result'>('input')
+  const [hidden, hideSidebar] = React.useState(false)
+  const [narrow, setNarrow] = React.useState(false)
+  const [paramsOpen, setParamsOpen] = React.useState(false)
+  const [revision, dirty] = React.useReducer((r: number) => r + 1, 0)
+  const [picking, setPicking] = React.useState<string[]>([])
   const [n, setN] = React.useState(3),
     [limit, setLimit] = React.useState(1),
     [interval, setIntervalMs] = React.useState(0),
     [override, setOverride] = React.useState(false)
   const [plan, setPlan] = React.useState<Confirmation>(),
     [probes, setProbes] = React.useState<Probe[]>([])
-  const [key, setKey] = React.useState(0),
-    [protect, protectPrompt] = React.useState(false)
-  const [clearCount, setClearCount] = React.useState(0)
+  const [key, setKey] = React.useState(0)
+  const [sourceKey, setSourceKey] = React.useState(0)
   const [errors, mark] = React.useState<Record<string, string>>({})
   const [waiting, setWaiting] = React.useState(false)
   const inquiry = React.useRef<AbortController | null>(null),
     touched = React.useRef(false)
   const previewRequest = React.useRef<AbortController | null>(null)
   const rootRef = React.useRef<HTMLDivElement>(null)
+  const workRef = React.useRef<HTMLDivElement>(null)
   const resultsRef = React.useRef<HTMLDivElement>(null)
+  const scroll = React.useRef({ input: 0, result: 0 })
   const [overwritten, setOverwritten] = React.useState<string[]>([])
   const [discard, setDiscard] = React.useState<{ proceed: () => void }>()
   function invalidatePreview() {
@@ -76,15 +128,31 @@ export function App({ en }: { en: boolean }) {
     if (rawChanged(d)) setDiscard({ proceed })
     else proceed()
   }
-  const runs = useRuns(t)
+  const groups = React.useMemo(() => modelGroups(lib, catalog, t), [lib, catalog, t])
+  const selectedId = currentSource(d, lib).id
+  const multi = mode !== 'quick'
+  const entry = modelEntry(mode, hidden, narrow)
+  const choosingTargets = dialog === 'targets'
+  const targets = React.useMemo(
+    () => (multi ? cleanTargets(selections[mode] ?? [], selectedId, lib, catalog) : ['current']),
+    [multi, mode, selections, selectedId, lib, catalog],
+  )
+  const signature = React.useMemo(
+    () => runSignature({ mode, revision, ids: targets, repeat: n, parallel: limit, interval, override }, lib),
+    [mode, revision, targets, n, limit, interval, override, lib],
+  )
+  const runs = useRuns(t, mode, signature)
+  const count = countCalls(mode, targets.length, n)
+  const usingDraft = !multi || targets.includes('current')
+  const prompt = React.useMemo(() => promptDraft(d, targets, lib, catalog), [d, targets, lib, catalog])
+  const activeTargets = React.useMemo(() => targetLabels(targets, groups, d, t), [targets, groups, d, t])
   const names = labels(t)
-  const templates = [...builtins(en), ...lib.templates]
-  const selected = lib.models.find((m) => m.id === d.modelId)
-  const known =
-    info ??
-    models.find((m) => m.id === d.model) ??
-    selected?.info ??
-    catalog.find((m) => m.provider === d.provider && m.id === d.model && d.provider)
+  const known = React.useMemo(
+    () => knownMetadata(d, lib, lookup, models, catalog),
+    [d, lib, lookup, models, catalog],
+  )
+  const capacity = contextBadge(known, t, lookup)
+  const storedTarget = savedTarget(d, lib)
   const invalid = React.useCallback(
     (field: string, message: string) =>
       mark((old) => {
@@ -101,6 +169,7 @@ export function App({ en }: { en: boolean }) {
     setDialog(undefined)
     setPlan(undefined)
     setPreview(undefined)
+    setParamsOpen(false)
   }
   const cancel = () => {
     inquiry.current?.abort()
@@ -108,45 +177,68 @@ export function App({ en }: { en: boolean }) {
     setWaiting(false)
   }
   const resetInputs = () => {
+    dirty()
     invalidatePreview()
     mark({})
     setKey((k) => k + 1)
     setError('')
     setNote('')
   }
-  const load = (draft: Draft) => {
+  const load = (draft: Draft, reset = false, active = mode) => {
     cancel()
     touched.current = true
-    set(draft)
+    const nextId = currentSource(draft, lib).id
+    setSelections((old) => pinCurrentTargets(old, active, selectedId, nextId))
+    if (reset) setForm(promptForm(draft, lib.defaultTemplate))
+    else set(draft)
+    setSourceKey((x) => x + 1)
+    setPane('input')
+    scroll.current.input = 0
+    if (workRef.current) workRef.current.scrollTop = 0
     resetInputs()
-    setInfo(undefined)
+    setLookup(undefined)
     setModels([])
     close()
   }
+  React.useEffect(() => {
+    if (!sourceKey) return
+    const root = rootRef.current
+    if (!root || root.querySelector('dialog[open]')) return
+    const selector =
+      d.provider || d.modelId
+        ? '.mat-prompt textarea'
+        : d.url
+          ? '.mat-connection input[list]'
+          : '.mat-connection .mat-fields input'
+    root.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
+  }, [sourceKey])
   function preset(template: Template) {
     touched.current = true
-    set((old) => ({ ...old, ...promptOnly(template), raw: undefined }))
-    protectPrompt(template.id !== 'builtin-ok')
-    resetInputs()
+    setForm((old) => applyTemplate(old, template, en))
+    // A template changes prompts only. Remounting would exit full screen and cancel image reads.
+    invalidatePreview()
+    dirty()
+    setError('')
+    setNote('')
   }
   function change(patch: Partial<Draft>) {
     if (d.raw !== undefined && ['model', 'url', 'protocol', 'provider'].some((k) => k in patch)) {
       guard(() => {
+        dirty()
         invalidatePreview()
         set((old) => edit(old, patch))
         setModels([])
-        setInfo(undefined)
+        setLookup(undefined)
         cancel()
         close()
       })
       return
     }
     invalidatePreview()
+    dirty()
     touched.current = true
     setError('')
     setNote('')
-    if ('user' in patch && !('images' in patch)) protectPrompt(patch.user !== defaults(en).user)
-    if ('userMode' in patch && patch.userMode === 'json') protectPrompt(true)
     if (
       ['url', 'protocol', 'auth', 'version', 'listUrl', 'dashMode', 'exact', 'key', 'headers'].some(
         (k) => k in patch,
@@ -154,33 +246,28 @@ export function App({ en }: { en: boolean }) {
     ) {
       cancel()
       setModels([])
-      setInfo(undefined)
+      setLookup(undefined)
       if ((d.key || d.stored) && !('key' in patch) && !('headers' in patch))
         setNote(t('连接已变更，请重新确认凭据。', 'Connection changed. Re-enter credentials if needed.'))
     }
     if ('model' in patch) {
       cancel()
-      setInfo(undefined)
+      setLookup(undefined)
     }
-    set((old) => edit(old, patch))
+    setForm((old) => editPromptForm(old, patch, en))
   }
-  function refresh(next: Library) {
+  function refresh(next: Library, editedId?: string) {
     setLib(next)
-    set((old) => {
-      if (!old.connectionId && !old.modelId) return old
-      const c = next.connections.find((x) => x.id === old.connectionId)
-      const m = next.models.find((x) => x.id === old.modelId)
-      if ((old.connectionId && !c) || (old.modelId && !m))
-        return { ...defaults(en), ...promptOnly(old), images: old.images }
-      if (
-        old.connectionVersion !== c?.recordVersion ||
-        old.modelVersion !== m?.recordVersion ||
-        (c && c.url !== old.url) ||
-        (m && (m.provider !== old.provider || m.connectionId !== old.connectionId || m.model !== old.model))
-      )
-        return { ...defaults(en), ...promptOnly(old), images: old.images }
-      return { ...old, revision: next.revision, stored: old.stored && !!c?.hasKey }
-    })
+    if (
+      (d.modelId && d.modelVersion !== next.models.find((m) => m.id === d.modelId)?.recordVersion) ||
+      (d.connectionId &&
+        d.connectionVersion !== next.connections.find((c) => c.id === d.connectionId)?.recordVersion)
+    ) {
+      dirty()
+      setLookup(undefined)
+      setModels([])
+    }
+    set((old) => afterModelEdit(old, next, editedId, en))
   }
   React.useEffect(() => {
     const ctrl = new AbortController()
@@ -192,10 +279,7 @@ export function App({ en }: { en: boolean }) {
         if (ctrl.signal.aborted) return
         setLib(snapshot)
         if (touched.current) return
-        const tpl = [...builtins(en), ...snapshot.templates].find((p) => p.id === snapshot.defaultTemplate)
-        const draft = tpl ? { ...defaults(en), ...promptOnly(tpl) } : defaults(en)
-        if (tpl) protectPrompt(tpl.id !== 'builtin-ok')
-        const next = snapshot.defaultModel ? savedDraft(draft, snapshot, snapshot.defaultModel) : draft
+        const next = startingDraft(snapshot, en)
         // The saved connection collapses and unmounts its URL input. Move focus while it still exists.
         const root = rootRef.current
         if (next.modelId && root?.getClientRects().length) {
@@ -208,7 +292,7 @@ export function App({ en }: { en: boolean }) {
           )
             root.querySelector<HTMLTextAreaElement>('.mat-prompt textarea')?.focus({ preventScroll: true })
         }
-        set(next)
+        setForm(promptForm(next, snapshot.defaultTemplate))
       })
       .catch(failure)
     void api<ModelInfo[]>('catalog', {}, ctrl.signal)
@@ -222,26 +306,68 @@ export function App({ en }: { en: boolean }) {
       previewRequest.current?.abort()
     }
   }, [en])
-  const showResults = () => resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
-  React.useEffect(() => {
-    const el = resultsRef.current
-    if (runs.busy && el && el.closest('.mat')!.clientWidth <= 920) showResults()
-  }, [runs.busy])
+  React.useLayoutEffect(() => {
+    const root = rootRef.current!
+    const resize = () => setNarrow(root.clientWidth < 780)
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [])
+  function switchPane(next: 'input' | 'result') {
+    if (pane === next) return
+    if (narrow) scroll.current[pane] = workRef.current?.scrollTop ?? 0
+    setPane(next)
+  }
+  React.useLayoutEffect(() => {
+    if (narrow && workRef.current) workRef.current.scrollTop = scroll.current[pane]
+  }, [narrow, pane, mode])
+  function launch(next: Plan) {
+    scroll.current.result = 0
+    switchPane('result')
+    void runs.start(next)
+    if (narrow && workRef.current) workRef.current.scrollTop = 0
+  }
+  function switchMode(next: TestMode) {
+    if (next === mode || runs.busy) return
+    const go = () => {
+      cancel()
+      invalidatePreview()
+      close()
+      setError('')
+      setNote('')
+      if (d.raw !== undefined) change({ raw: undefined })
+      setSelections((old) => enterMode(old, next, d))
+      setMode(next)
+      setPane('input')
+      scroll.current = { input: 0, result: 0 }
+      if (workRef.current) workRef.current.scrollTop = 0
+    }
+    if (d.raw !== undefined) guard(go)
+    else go()
+  }
   function action(fn: () => void | Promise<void>) {
     setError('')
     setNote('')
+    const fail = (e: unknown) => {
+      setError(String((e as Error)?.message ?? e))
+      if (!dialog) switchPane('input')
+    }
     try {
-      void Promise.resolve(fn()).catch((e) => setError(String(e.message ?? e)))
+      void Promise.resolve(fn()).catch(fail)
     } catch (e) {
-      setError((e as Error).message)
+      fail(e)
     }
   }
-  function checkEditors() {
-    const err = Object.values(errors).find(Boolean)
-    if (!err) return
-    const field = resultsRef.current
-      ?.closest('.mat')
-      ?.querySelector<HTMLElement>('.mat-compose [aria-invalid=true]')
+  function checkEditors(purpose: 'request' | 'model' = 'request') {
+    const issue = editorIssue(errors, usingDraft, purpose)
+    if (!issue) return
+    const [name, err] = issue
+    if (name === 'parameterIssue') openParameters(true)
+    const field =
+      purpose === 'model'
+        ? undefined
+        : resultsRef.current?.closest('.mat')?.querySelector<HTMLElement>('.mat-compose [aria-invalid=true]')
     if (field) {
       for (let el = field.parentElement; el && !el.classList.contains('mat-compose'); el = el.parentElement)
         if (el instanceof HTMLDetailsElement) el.open = true
@@ -251,13 +377,18 @@ export function App({ en }: { en: boolean }) {
   }
   async function discover(detail: boolean) {
     cancel()
-    setError('')
-    setNote('')
-    setQuery('')
+    if (detail) {
+      setLookup({ info: known, status: 'loading' })
+      setDetailError('')
+      setDialog('info')
+    } else {
+      setError('')
+      setNote('')
+      setQuery('')
+    }
     const ctrl = new AbortController()
     inquiry.current = ctrl
     setWaiting(true)
-    if (detail) setDialog('info')
     try {
       const list = await api<ModelInfo[]>(
         'models',
@@ -266,22 +397,49 @@ export function App({ en }: { en: boolean }) {
       )
       if (ctrl.signal.aborted) return
       if (detail) {
-        setInfo(list[0] ?? known ?? { id: d.model })
+        setLookup(detailResult(known, list[0]))
         if (list[0]?.vision !== undefined) set((old) => ({ ...old, visionHint: list[0].vision }))
       } else {
         setModels(list)
+        const match = listMatch(known, list, d.model)
+        if (match) setLookup(match)
         setDialog('list')
+        if (!list.length)
+          setNote(
+            t('未返回模型资料，仍可手动填写并测试。', 'No metadata returned. Enter the model ID manually.'),
+          )
       }
-      if (!list.length)
-        setNote(t('未返回模型资料，仍可手动填写并测试。', 'No metadata returned. Enter the model ID manually.'))
     } catch (e) {
-      if (!ctrl.signal.aborted) setError(String((e as Error).message))
+      if (ctrl.signal.aborted) return
+      const message = String((e as Error).message)
+      if (detail) {
+        setDetailError(message)
+        setLookup({ info: known, status: 'failed' })
+      } else setError(message)
     } finally {
       if (inquiry.current === ctrl) cancel()
     }
   }
-  const isDefault = (x: Draft) =>
-    !x.images.length && x.raw === undefined && !x.system && x.user === defaults(en).user
+  async function applyContext(local?: number) {
+    const info = lookup?.info
+    const action = contextAction(d, lib, info, local)
+    if (action) {
+      const next = await api<Library>('library', action)
+      setLib(next)
+      set((old) => afterModelEdit(old, next, action.id, en))
+    }
+    setLookup(applyWindow(lookup, d.model.trim(), local))
+  }
+  async function reloadContext() {
+    const next = await api<Library>('library')
+    const result = recoverWindow(d, next, lookup ?? { status: 'missing' })
+    setLib(next)
+    set(result.draft)
+    setLookup(result.lookup)
+    setModels([])
+    setDetailError('')
+    return result.attached
+  }
   function submit(probeList?: Probe[]) {
     if (runs.busy || waiting) return
     action(() => {
@@ -301,32 +459,42 @@ export function App({ en }: { en: boolean }) {
         if (checking) {
           for (const probe of probeList!) {
             const test = makeProbe(draft, probe)
-            validatePrompt(test)
+            validatePrompt(test, t)
             jobs.push({
               draft: test,
               target: probe,
-              label: `${names[probe]} · ${draft.model}`,
+              label: `${names[probe]} · ${displayName(draft.model)}`,
+              modelName: displayName(draft.model),
               probe,
               expectOK: probe === 'connect',
             })
           }
         } else {
-          validatePrompt(draft)
+          validatePrompt(draft, t)
           if (single && !draft.provider) buildRequest(draft)
           const saved = lib.models.find((m) => m.id === draft.modelId)
           const label = saved
             ? modelLabel(saved, lib)
             : [displayName(draft.model), currentSource(draft, lib).source].filter(Boolean).join(' · ')
-          jobs.push({ draft, target, label, expectOK: isDefault(draft) })
+          const modelName = saved ? modelTitle(saved, lib) : displayName(draft.model)
+          jobs.push({ draft, target, label, modelName, expectOK: expectsOK(draft, en) })
         }
       }
+      if (!single && duplicateTarget(jobs.map((job) => job.draft)))
+        throw Error(
+          t(
+            '存在相同的模型、连接和参数，请移除重复目标。',
+            'Remove duplicate targets with identical model, connection and settings.',
+          ),
+        )
       const runPlan: Plan = {
         jobs: batch ? Array.from({ length: n }, () => jobs).flat() : jobs,
         batch,
         concurrency: batch ? limit : checking ? 1 : 4,
         interval: batch ? interval : 0,
       }
-      if (single && !checking) return runs.start(runPlan)
+      invalidatePreview()
+      if (single && !checking) return launch(runPlan)
       setPlan({ ...runPlan, targets: jobs.map((job) => ({ ...job, ...requestSummary(job.draft, job.label) })) })
       setDialog('confirm')
     })
@@ -334,7 +502,7 @@ export function App({ en }: { en: boolean }) {
   const openPreview = () =>
     action(async () => {
       checkEditors()
-      validatePrompt(d)
+      validatePrompt(d, t)
       invalidatePreview()
       const controller = new AbortController()
       previewRequest.current = controller
@@ -348,21 +516,112 @@ export function App({ en }: { en: boolean }) {
         if (!controller.signal.aborted) throw e
       }
     })
-  const raw = () =>
+  const raw = (draft: Draft = d) =>
     action(() => {
-      checkEditors()
-      validatePrompt(d)
-      change({ raw: JSON.stringify(buildRequest(d).body, null, 2) })
+      validatePrompt(draft, t)
+      const body = JSON.stringify(buildRequest(draft).body, null, 2)
+      touched.current = true
+      cancel()
+      invalidatePreview()
+      if (!sameWindowDraft(d, draft)) {
+        setLookup(undefined)
+        setModels([])
+      }
+      setParamsOpen(false)
+      set({ ...draft, raw: body })
+      dirty()
     })
   const found = models.filter((m) => `${m.id} ${m.name ?? ''}`.toLowerCase().includes(query.toLowerCase()))
-  const targetsList = React.useMemo(
-    () => [
-      ['current', t('当前表单', 'Current form')],
-      ...lib.models.map((m) => [m.id, modelLabel(m, lib)]),
-      ...catalog.map((m) => [dshId(m), `${displayName(m.id)} · DSH · ${displayName(m.provider ?? '')}`]),
-    ],
-    [lib, catalog, t],
-  )
+  const setTargets = (ids: string[]) => {
+    touched.current = true
+    cancel()
+    invalidatePreview()
+    setSelections((old) => ({ ...old, [mode]: ids }))
+  }
+  function toggle(id: string, popup = false) {
+    const before = popup ? picking : targets
+    const next = selectTarget(mode, before, id, selectedId)
+    if (next === before) {
+      setError(
+        mode === 'compare'
+          ? t('最多对比 4 个目标。', 'Compare up to 4 targets.')
+          : t('最多选择 100 个目标。', 'Select up to 100 targets.'),
+      )
+      return
+    }
+    setError('')
+    setNote('')
+    if (popup) setPicking(next)
+    else setTargets(next)
+  }
+  function openTree(intent: 'models' | 'targets') {
+    if (runs.busy) return
+    cancel()
+    invalidatePreview()
+    setError('')
+    setNote('')
+    if (intent === 'targets') setPicking(targets)
+    setDialog(intent)
+  }
+  function pickModel(id: string) {
+    if (runs.busy) return
+    const choice = draftChoice(id, selectedId, targets)
+    if (choice === 'current') {
+      close()
+      setError('')
+      switchPane('input')
+      return
+    }
+    if (choice === 'duplicate') {
+      setError(
+        t(
+          '该模型已在测试目标中。请先从目标中移除，再切换当前表单。',
+          'This model is already a test target. Remove it from the targets before switching the current form.',
+        ),
+      )
+      return
+    }
+    close()
+    guard(() => action(() => load(id ? resolveTarget(id, d, lib, catalog) : manualDraft(d))))
+  }
+  const tree = {
+    t,
+    groups,
+    selected: selectedId,
+    activeCapacity: storedTarget || !d.modelId ? capacity : undefined,
+    favorite: lib.defaultModel,
+    busy: runs.busy,
+    manual: () => pickModel(''),
+    add: (id: string) => {
+      const c = lib.connections.find((x) => x.id === id)
+      if (!c) return
+      close()
+      guard(() => load(connectionDraft(d, lib, c)))
+    },
+  }
+  function closeTree() {
+    setError('')
+    close()
+  }
+  const openParameters = (open: boolean) => {
+    if (open) {
+      touched.current = true
+      cancel()
+      invalidatePreview()
+    }
+    setParamsOpen(open)
+  }
+  function resetForm() {
+    if (runs.busy) return
+    runs.clear()
+    const next = startingDraft(lib, en)
+    load(next, true)
+    setSelections((old) => ({ ...old, [mode]: initialTargets(next) }))
+    setOverride(false)
+    setLimit(1)
+    setN(3)
+    setIntervalMs(0)
+  }
   const editor = { d, t, change, invalid }
   const alerts = (
     <>
@@ -374,13 +633,57 @@ export function App({ en }: { en: boolean }) {
       {note && <small role="status">{note}</small>}
     </>
   )
-  const multiple = runs.rows.length > 1 && !runs.batch
+  const send = runs.busy ? (
+    <button type="button" className="mat-stop" onClick={() => runs.stop()}>
+      <Glyph name="stop" />
+      {runs.rows.length > 1 ? t('停止全部', 'Stop all') : t('停止', 'Stop')}
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="primary mat-run"
+      disabled={waiting}
+      onClick={() => submit()}
+      title={t('发送测试 · Ctrl+Enter', 'Send test · Ctrl+Enter')}
+    >
+      <Glyph name="send" />
+      {mode === 'quick'
+        ? t('发送测试', 'Send test')
+        : mode === 'batch'
+          ? t('开始批测', 'Run batch')
+          : t('开始对比', 'Compare')}
+      <kbd>Ctrl ↵</kbd>
+    </button>
+  )
+  const templateTools = (
+    <TemplateMenu
+      t={t}
+      en={en}
+      mode={d.userMode}
+      saved={lib.templates}
+      disabled={d.raw !== undefined}
+      savedName={savedTemplate}
+      clearFeedback={() => setSavedTemplate('')}
+      apply={preset}
+      show={(panel) => {
+        cancel()
+        invalidatePreview()
+        setPanel(panel)
+      }}
+    />
+  )
   return (
     <div
       ref={rootRef}
       className="mat"
       onKeyDown={(event) => {
-        const modal = !!(dialog || panel || discard || (event.target as Element).closest('dialog'))
+        const modal = !!(
+          dialog ||
+          panel ||
+          discard ||
+          paramsOpen ||
+          (event.target as Element).closest('dialog, .mat-tree, .mat-toolbarMenu')
+        )
         if (sendShortcut(event.nativeEvent, modal) && !event.currentTarget.querySelector('dialog[open]')) {
           event.preventDefault()
           submit()
@@ -388,284 +691,346 @@ export function App({ en }: { en: boolean }) {
       }}
     >
       <style>{css}</style>
-      <div className="mat-wrap">
-        <header className="mat-line mat-head">
-          <h1>{t('模型测试', 'Model API test')}</h1>
-          <div className="mat-tabs mat-modes">
-            {(
-              [
-                ['quick', t('快速测试', 'Quick test')],
-                ['compare', t('多模型对比', 'Compare')],
-                ['batch', t('批量测试', 'Batch')],
-              ] as const
-            ).map(([id, title]) => (
-              <button
-                key={id}
-                disabled={runs.busy}
-                aria-pressed={mode === id}
-                onClick={() => {
-                  setMode(id)
-                  runs.clear()
-                  setError('')
-                }}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-          <span className="mat-spacer" />
-          <button
-            onClick={() =>
-              guard(() => {
-                if (d.raw !== undefined) change({ raw: undefined })
-                setPanel('manage')
-              })
-            }
+      <div className="mat-wrap" data-sidebar={entry.sidebar}>
+        <ModeBar
+          t={t}
+          busy={runs.busy}
+          mode={mode}
+          select={switchMode}
+          hidden={!entry.sidebar}
+          narrow={narrow}
+          toggle={() => (narrow ? openTree(entry.library) : hideSidebar((old) => !old))}
+          manage={() =>
+            guard(() => {
+              if (d.raw !== undefined) change({ raw: undefined })
+              cancel()
+              invalidatePreview()
+              setPanel('manage')
+            })
+          }
+          reset={() => {
+            cancel()
+            invalidatePreview()
+            setDialog('reset')
+          }}
+        />
+        <div className="mat-frame">
+          <aside
+            id="mat-sidebar"
+            className="mat-sidebar"
+            aria-label={t('模型库', 'Model library')}
+            hidden={!entry.sidebar}
           >
-            {t('管理模型', 'Manage models')}
-          </button>
-        </header>
-        <div className="mat-work">
-          <div className="mat-stack mat-compose">
-            <ConnectionBar
-              key={clearCount}
-              t={t}
-              d={d}
-              lib={lib}
-              catalog={catalog}
-              models={models}
-              waiting={waiting}
-              load={(next) => guard(() => load(next))}
-              change={change}
-              save={() =>
-                action(() => {
-                  checkEditors()
-                  guard(() => {
-                    if (d.raw !== undefined) change({ raw: undefined })
-                    setPanel('save')
-                  })
-                })
-              }
-              discover={(detail) => void discover(detail)}
-              cancel={cancel}
-              probe={() => {
-                setProbes([])
-                setError('')
-                setDialog('probe')
-              }}
+            <ModelTree
+              {...tree}
+              multiple={multi}
+              targets={targets}
+              pick={(id) => (multi ? toggle(id) : pickModel(id))}
             />
-            {waiting && <progress />}
-            {mode !== 'quick' && (
-              <section className="mat-card mat-stack">
-                <div className="mat-line">
-                  <b>
-                    {t('选择测试目标', 'Select targets')} · {targets.length}
-                  </b>
-                  <small>{mode === 'compare' ? '2–4' : t('最多 100 次', '100 calls max')}</small>
-                </div>
-                <div className="mat-targets">
-                  {targetsList.map(([id, label]) => (
-                    <label key={id}>
-                      <input
-                        type="checkbox"
-                        checked={targets.includes(id)}
-                        onChange={(e) =>
-                          setTargets(e.target.checked ? [...targets, id] : targets.filter((x) => x !== id))
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-                <label>
-                  <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
-                  {t('共用当前温度和输出上限', 'Share temperature and output limit')}
-                </label>
-                {mode === 'batch' && (
-                  <div className="mat-numbers">
-                    <label>
-                      {t('每模型次数', 'Repeats')}
-                      <input
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={n}
-                        onChange={(e) => setN(+e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      {t('并发数', 'Parallel')}
-                      <input
-                        type="number"
-                        min={1}
-                        max={4}
-                        value={limit}
-                        onChange={(e) => setLimit(+e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      {t('间隔 (ms)', 'Delay (ms)')}
-                      <input
-                        type="number"
-                        min={0}
-                        max={60000}
-                        value={interval}
-                        onChange={(e) => setIntervalMs(+e.target.value)}
-                      />
-                    </label>
-                  </div>
-                )}
-              </section>
+          </aside>
+          <div className="mat-main">
+            {narrow && (
+              <div className="mat-panes" role="group" aria-label={t('工作区', 'Workspace')}>
+                <button aria-pressed={pane === 'input'} onClick={() => switchPane('input')}>
+                  {t('输入', 'Input')}
+                </button>
+                <button aria-pressed={pane === 'result'} onClick={() => switchPane('result')}>
+                  {t('结果', 'Results')}
+                  {runs.busy && ' · ' + t('运行中', 'Running')}
+                </button>
+              </div>
             )}
-            <section className="mat-card mat-stack" key={key}>
-              <div className="mat-line">
-                <b>{t('测试输入', 'Test input')}</b>
-                <span className="mat-spacer" />
-                <select
-                  className="mat-fit"
-                  disabled={d.raw !== undefined}
-                  value=""
-                  onChange={(e) => {
-                    const tpl = templates.find((x) => x.id === e.target.value)
-                    if (tpl) preset(tpl)
-                  }}
-                  aria-label={t('提示词模板', 'Prompt templates')}
-                >
-                  <option value="">{t('选择模板', 'Templates')}</option>
-                  {templates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name}
-                    </option>
-                  ))}
-                </select>
-                <button disabled={d.raw !== undefined} onClick={() => setPanel('templates')}>
-                  {t('管理模板', 'Manage')}
-                </button>
-              </div>
-              <div hidden={d.raw !== undefined}>
-                <PromptEditor {...editor} en={en} protectPrompt={protect} />
-              </div>
-              <Advanced
-                {...editor}
-                onRaw={raw}
-                reset={() => {
-                  set((old) => ({ ...old, params: defaults(en).params, timeout: 120, raw: undefined }))
-                  resetInputs()
-                }}
-                efforts={known?.efforts}
-              />
-            </section>
-            <div className="mat-send">
-              {!dialog && alerts}
-              {!!runs.rows.length && (
-                <div className="mat-feedback">
-                  <small className="mat-live" role="status">
-                    {runs.busy ? t('测试中', 'Running') : t('本轮已结束', 'Finished')} ·{' '}
-                    {runs.rows.filter((r) => r.outcome).length}/{runs.rows.length}
-                  </small>
-                  <button onClick={showResults}>{t('查看结果', 'View results')} ↓</button>
+            <div className="mat-work" ref={workRef} data-multi={multi}>
+              <div className="mat-compose" hidden={narrow && pane === 'result'}>
+                {multi && (
+                  <section className="mat-selection">
+                    {hasCurrentOverlap(selections[mode] ?? [], selectedId) && (
+                      <small role="status" className="mat-warn">
+                        {t(
+                          '当前表单与已选模型重复，只计一次。可通过「选择模型」调整目标。',
+                          'The current form matches a selected model and counts once. Use Select models to adjust targets.',
+                        )}
+                      </small>
+                    )}
+                    <div className="mat-selected">
+                      {activeTargets.map(({ id, label }) => (
+                        <button
+                          key={id}
+                          disabled={runs.busy}
+                          onClick={() => toggle(id)}
+                          title={t(`移除 ${label}`, `Remove ${label}`)}
+                          aria-label={t(`移除 ${label}`, `Remove ${label}`)}
+                        >
+                          <span>{label}</span>
+                          <Glyph name="close" size={13} />
+                        </button>
+                      ))}
+                      <button
+                        className="mat-addTarget"
+                        disabled={runs.busy}
+                        onClick={() => openTree('targets')}
+                      >
+                        <Glyph name="plus" size={14} />
+                        {t('选择模型', 'Select models')}
+                      </button>
+                    </div>
+                    {mode === 'batch' && (
+                      <div className="mat-numbers">
+                        <label>
+                          {t('每模型次数', 'Repeats')}
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={n || ''}
+                            onChange={(e) => setN(+e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          {t('并发数', 'Parallel')}
+                          <input
+                            type="number"
+                            min={1}
+                            max={4}
+                            value={limit || ''}
+                            onChange={(e) => setLimit(+e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          {t('间隔 (ms)', 'Delay (ms)')}
+                          <input
+                            type="number"
+                            min={0}
+                            max={60000}
+                            value={interval}
+                            onChange={(e) => setIntervalMs(+e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                    <div className="mat-line mat-selectionMeta">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={override}
+                          onChange={(e) => setOverride(e.target.checked)}
+                        />
+                        {t('共用当前温度和输出上限', 'Share temperature and output limit')}
+                      </label>
+                      <span role="status" className={count === undefined ? 'mat-warn' : ''}>
+                        {count === undefined
+                          ? mode === 'compare'
+                            ? t('请选择 2–4 个模型', 'Select 2–4 models')
+                            : t('每批 1–100 次', '1–100 calls per batch')
+                          : mode === 'batch'
+                            ? t(
+                                `${targets.length} 个模型 × ${n} 轮 = ${count} 次请求`,
+                                `${targets.length} models × ${n} rounds = ${count} calls`,
+                              )
+                            : t(`${count} 次请求`, `${count} calls`)}
+                      </span>
+                    </div>
+                  </section>
+                )}
+                <div className="mat-current" hidden={!usingDraft}>
+                  <ConnectionBar
+                    key={sourceKey}
+                    t={t}
+                    d={d}
+                    lib={lib}
+                    catalog={catalog}
+                    models={models}
+                    capacity={capacity}
+                    openModels={entry.header ? () => openTree('models') : undefined}
+                    busy={runs.busy}
+                    waiting={waiting}
+                    load={(next) => guard(() => load(next))}
+                    change={change}
+                    save={() =>
+                      action(() => {
+                        checkEditors('model')
+                        guard(() => {
+                          if (d.raw !== undefined) change({ raw: undefined })
+                          cancel()
+                          invalidatePreview()
+                          setPanel('save')
+                        })
+                      })
+                    }
+                    discover={(detail) => void discover(detail)}
+                    cancel={cancel}
+                    probe={() => {
+                      invalidatePreview()
+                      setProbes([])
+                      setError('')
+                      setDialog('probe')
+                    }}
+                  />
                 </div>
-              )}
-              <div className="mat-actions">
-                {runs.busy ? (
-                  <button className="primary" onClick={() => runs.stop()}>
-                    {t('停止测试', 'Stop')}
-                  </button>
-                ) : (
-                  <button className="primary" disabled={waiting} onClick={() => submit()}>
-                    {mode === 'quick' ? t('发送测试', 'Send test') : t('开始测试', 'Start tests')}{' '}
-                    <kbd>Ctrl ↵</kbd>
-                  </button>
-                )}
-                {!d.provider && (
-                  <button disabled={runs.busy} onClick={openPreview}>
-                    {t('预览请求', 'Preview')}
-                  </button>
-                )}
-                <button
-                  onClick={() =>
-                    guard(() => {
-                      runs.clear()
-                      load(defaults(en))
-                      setClearCount((x) => x + 1)
-                      protectPrompt(false)
-                      setTargets(['current'])
-                    })
-                  }
-                >
-                  {t('清空', 'Clear')}
-                </button>
-                {!d.provider && d.raw === undefined && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={d.params.stream}
-                      onChange={(e) => change({ params: toggleStream(d.params, e.target.checked) })}
+                {waiting && <progress />}
+                <section className="mat-composer" key={key} data-raw={d.raw !== undefined}>
+                  <div hidden={d.raw !== undefined}>
+                    <PromptEditor
+                      {...editor}
+                      d={prompt}
+                      en={en}
+                      protectPrompt={form.protectText}
+                      tools={templateTools}
                     />
-                    {t('流式输出', 'Stream')}
-                  </label>
-                )}
+                  </div>
+                  <div className="mat-send">
+                    {d.raw === undefined && (
+                      <div className="mat-actions">
+                        {!d.provider && usingDraft && (
+                          <label className="mat-toggle">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              checked={d.params.stream}
+                              onChange={(e) => change({ params: toggleStream(d.params, e.target.checked) })}
+                            />
+                            <i />
+                            {t('流式', 'Stream')}
+                          </label>
+                        )}
+                        {(usingDraft || override) && (
+                          <button className="mat-flat" onClick={() => openParameters(true)}>
+                            <Glyph name="settings" />
+                            {t('参数', 'Parameters')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="mat-actions mat-mainActions">
+                      {!d.provider && usingDraft && (
+                        <button className="mat-flat" disabled={runs.busy || waiting} onClick={openPreview}>
+                          <Glyph name="code" />
+                          {multi ? t('预览当前', 'Preview current') : t('预览请求', 'Preview')}
+                        </button>
+                      )}
+                      {send}
+                    </div>
+                  </div>
+                  <div hidden={!usingDraft && !override}>
+                    <Advanced
+                      {...editor}
+                      allowRaw={!multi}
+                      rawError={
+                        Object.entries(errors).find(
+                          ([name, message]) => name !== 'parameterIssue' && !!message,
+                        )?.[1]
+                      }
+                      open={paramsOpen}
+                      onOpenChange={openParameters}
+                      onRaw={raw}
+                      reset={() => {
+                        set((old) => ({ ...old, params: defaults(en).params, timeout: 120, raw: undefined }))
+                        resetInputs()
+                      }}
+                      efforts={known?.efforts}
+                    />
+                  </div>
+                </section>
+                {!dialog && alerts}
               </div>
-              <small>
-                {t(
-                  '单轮调用，不保留历史。服务商可能收费。',
-                  'Single turn. No history. Provider charges may apply.',
-                )}
-              </small>
+              <div ref={resultsRef} className="mat-results" hidden={narrow && pane === 'input'}>
+                <Results
+                  key={runs.rows[0]?.id ?? mode}
+                  {...runs}
+                  t={t}
+                  en={en}
+                  clear={() => {
+                    runs.clear()
+                    switchPane('input')
+                  }}
+                />
+              </div>
             </div>
-          </div>
-          <div ref={resultsRef} className={`mat-results ${multiple ? 'many' : ''}`}>
-            {runs.busy && runs.batch && (
-              <div className="mat-line mat-inlineStop">
-                <b>{t('批量测试中', 'Batch in progress')}</b>
-                <button onClick={() => runs.stop()}>{t('停止全部', 'Stop all')}</button>
+            {narrow && pane === 'result' && (
+              <div className="mat-bottomRun">
+                <button onClick={() => switchPane('input')}>
+                  <Glyph name="back" />
+                  {t('返回输入', 'Input')}
+                </button>
+                {send}
               </div>
-            )}
-            {!runs.rows.length ? (
-              <section className="mat-card mat-blank">
-                <div className="mat-line">
-                  <b>{t('测试结果', 'Test result')}</b>
-                  <small>{t('等待发送', 'Ready')}</small>
-                </div>
-                <div className="mat-empty">
-                  <svg
-                    width="44"
-                    height="44"
-                    viewBox="0 0 44 44"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M6 23h8l5-13 6 24 5-11h8" />
-                  </svg>
-                  <h3>{t('发送一次，验证模型调用', 'Send a request to test your model')}</h3>
-                  <p>
-                    {t(
-                      '选择已配置的模型，或填写地址和模型名。',
-                      'Select a configured model, or enter an endpoint and model ID.',
-                    )}
-                  </p>
-                  <small>
-                    {t(
-                      '这里会显示回答、耗时和 Token 用量。',
-                      'Replies, latency and token usage will appear here.',
-                    )}
-                  </small>
-                </div>
-              </section>
-            ) : runs.batch ? (
-              <Batch rows={runs.rows} t={t} />
-            ) : (
-              runs.rows.map((r) => (
-                <Result r={r} key={r.id} t={t} en={en} now={runs.now} stop={() => runs.stop(r.id)} />
-              ))
             )}
           </div>
         </div>
       </div>
+      {dialog === 'reset' && (
+        <Modal t={t} close={close} title={t('重置当前表单？', 'Reset the form?')}>
+          <p>
+            {t(
+              '恢复默认模型和提示词，清空文本和 JSON 草稿、图片、原始请求及此模式的结果。已保存的配置和模板不会删除。',
+              'Restore defaults and clear text and JSON drafts, images, the raw request and this mode’s results. Saved settings and templates are kept.',
+            )}
+          </p>
+          <div className="mat-actions mat-end">
+            <button autoFocus onClick={close}>
+              {t('取消', 'Cancel')}
+            </button>
+            <button className="primary" onClick={resetForm}>
+              {t('重置表单', 'Reset form')}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {(dialog === 'models' || dialog === 'targets') && (
+        <Modal
+          t={t}
+          close={closeTree}
+          title={
+            choosingTargets
+              ? t('选择测试模型', 'Select targets')
+              : multi
+                ? t('切换当前表单的模型', 'Switch current form model')
+                : t('模型库', 'Model library')
+          }
+        >
+          {alerts}
+          {choosingTargets && (
+            <label>
+              <input
+                type="checkbox"
+                checked={picking.includes('current')}
+                onChange={() => toggle('current', true)}
+              />
+              {t('当前表单', 'Current form')} · {displayName(d.model) || t('手填 API', 'Direct API')}
+            </label>
+          )}
+          <ModelTree
+            {...tree}
+            popup
+            multiple={choosingTargets}
+            targets={choosingTargets ? picking : []}
+            pick={(id) => (choosingTargets ? toggle(id, true) : pickModel(id))}
+          />
+          {choosingTargets && (
+            <div className="mat-line">
+              <small>
+                {mode === 'compare'
+                  ? t(`已选 ${picking.length} / 4`, `Selected ${picking.length} / 4`)
+                  : t(`已选 ${picking.length} 个模型`, `${picking.length} selected`)}
+              </small>
+              <div className="mat-actions">
+                <button onClick={closeTree}>{t('取消', 'Cancel')}</button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setTargets(picking)
+                    setError('')
+                    close()
+                    switchPane('input')
+                  }}
+                >
+                  {t('确定', 'Apply')}
+                </button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
       {panel && (
         <LibraryDialog
           t={t}
@@ -675,9 +1040,14 @@ export function App({ en }: { en: boolean }) {
           lib={lib}
           d={d}
           info={known}
+          activeCapacity={capacity}
           refresh={refresh}
-          load={load}
+          load={(next) => {
+            if (panel === 'manage') setMode('quick')
+            load(next, false, panel === 'manage' ? 'quick' : mode)
+          }}
           template={preset}
+          onTemplateSaved={setSavedTemplate}
         />
       )}
       {discard && (
@@ -722,15 +1092,21 @@ export function App({ en }: { en: boolean }) {
                   close()
                   guard(() => {
                     set((old) => edit(old, { model: m.id, visionHint: m.vision }))
-                    setInfo(m)
+                    dirty()
+                    setLookup(listMatch(known, [m], m.id))
                     setError('')
                     touched.current = true
                   })
                 }}
               >
-                <b>{m.id}</b>
+                <b>{displayName(m.id)}</b>
                 <small>
-                  {m.name === m.id ? '' : m.name} {m.context ? ` · ${m.context} tokens` : ''}
+                  {[
+                    m.name && m.name !== m.id && displayName(m.name),
+                    m.context && `${m.context.toLocaleString('en-US')} tokens`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </small>
               </button>
             ))}
@@ -738,27 +1114,22 @@ export function App({ en }: { en: boolean }) {
         </Modal>
       )}
       {dialog === 'info' && (
-        <Modal
+        <ModelInfoDialog
           t={t}
-          title={t('模型信息', 'Model info')}
+          model={d.model}
+          lookup={lookup}
+          saved={savedMetadata(d, lib)}
+          persistent={!!storedTarget}
+          waiting={waiting}
+          error={detailError}
+          refresh={() => void discover(true)}
+          apply={applyContext}
+          reload={reloadContext}
           close={() => {
             cancel()
             close()
           }}
-        >
-          {alerts}
-          {waiting && <progress />}
-          <Info info={known ?? { id: d.model }} t={t} />
-          <small>
-            {t(
-              '仅展示已知资料。接口可用性以实际调用为准。',
-              'Metadata only. Verify availability by sending a test.',
-            )}
-          </small>
-          <button onClick={() => void discover(true)} disabled={waiting}>
-            {t('刷新信息', 'Refresh')}
-          </button>
-        </Modal>
+        />
       )}
       {dialog === 'preview' && preview && (
         <Modal title={t('请求预览', 'Request preview')} t={t} close={close}>
@@ -793,13 +1164,15 @@ export function App({ en }: { en: boolean }) {
               </label>
             )
           })}
-          <button
-            className="primary"
-            disabled={!probes.length || runs.busy || waiting}
-            onClick={() => submit(probes)}
-          >
-            {t('核对测试请求', 'Review requests')} · {probes.length}
-          </button>
+          <div className="mat-actions mat-end">
+            <button
+              className="primary"
+              disabled={!probes.length || runs.busy || waiting}
+              onClick={() => submit(probes)}
+            >
+              {t('核对测试请求', 'Review requests')} · {probes.length}
+            </button>
+          </div>
         </Modal>
       )}
       {dialog === 'confirm' && plan && (
@@ -816,24 +1189,28 @@ export function App({ en }: { en: boolean }) {
                 {j.label} · {j.draft.provider ? 'DSH' : protocols[j.draft.protocol]}
               </b>
               <code>{j.address}</code>
-              <small>{j.probe ? names[j.probe] : `${j.draft.images.length} ${t('张图片', 'images')}`}</small>
+              {j.draft.images.length > 0 && (
+                <small>
+                  {j.draft.images.length} {t('张图片', 'images')}
+                </small>
+              )}
               <details>
                 <summary>{t('参数', 'Parameters')}</summary>
                 <pre>{JSON.stringify(j.params, null, 2)}</pre>
               </details>
             </div>
           ))}
-          <div className="mat-actions">
+          <div className="mat-actions mat-confirmActions">
+            <button onClick={close}>{t('取消', 'Cancel')}</button>
             <button
               className="primary"
               onClick={() => {
                 close()
-                void runs.start(plan)
+                launch(plan)
               }}
             >
               {t('确认发送', 'Confirm and send')}
             </button>
-            <button onClick={close}>{t('取消', 'Cancel')}</button>
           </div>
         </Modal>
       )}

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { EditorProps, JsonProps, Mode, Translate } from '../shared/types.ts'
-import { foldImages, formatJson, parseJson, tokens } from './json.ts'
+import { foldImages, formatJson, scheduleSyntax, syntaxError, tokens } from './json.ts'
 
 export function useValidation(key: string, message: string, invalid: EditorProps['invalid']) {
   const report = React.useRef(invalid)
@@ -27,17 +27,17 @@ function Highlight({ text }: { text: string }) {
   )
 }
 
-function syntaxError(text: string, t: Translate) {
-  const pos = parseJson(text).error
-  return pos
-    ? t(
-        `JSON 语法错误，第 ${pos.line} 行第 ${pos.column} 列`,
-        `Invalid JSON at line ${pos.line}, column ${pos.column}`,
-      )
-    : ''
+export function usePromptSyntax(text: string, t: Translate, enabled: boolean) {
+  const [checked, setChecked] = React.useState<{ source: string; t: Translate; message: string }>()
+  React.useEffect(() => {
+    setChecked(undefined)
+    if (!enabled || !text) return
+    return scheduleSyntax(text, t, (message) => setChecked({ source: text, t, message }))
+  }, [text, t, enabled])
+  return enabled && checked?.source === text && checked.t === t ? checked.message : ''
 }
 
-function Copy({ text, t }: { text: string; t: Translate }) {
+function Copy({ text, t, compact }: { text: string; t: Translate; compact?: boolean }) {
   const [status, set] = React.useState('')
   const timer = React.useRef(0)
   React.useEffect(() => () => clearTimeout(timer.current), [])
@@ -51,9 +51,25 @@ function Copy({ text, t }: { text: string; t: Translate }) {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => set(''), 1600)
   }
+  const label = status || t('复制', 'Copy')
   return (
-    <button type="button" onClick={copy} disabled={!text} aria-live="polite">
-      {status || t('复制', 'Copy')}
+    <button type="button" onClick={copy} disabled={!text} aria-live="polite" aria-label={label} title={label}>
+      {compact && !status ? (
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          aria-hidden="true"
+        >
+          <rect x="7" y="7" width="10" height="11" rx="2" />
+          <path d="M5 13a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1" />
+        </svg>
+      ) : (
+        label
+      )}
     </button>
   )
 }
@@ -125,6 +141,7 @@ export function EditorDialog({
       aria-label={title}
       className="mat-editor-modal"
       onCancel={(e) => {
+        e.stopPropagation()
         e.preventDefault()
         close()
       }}
@@ -136,6 +153,7 @@ export function EditorDialog({
 
 interface TextProps {
   label: string
+  field?: string
   text: string
   t: Translate
   change: (text: string) => void
@@ -150,6 +168,7 @@ interface TextProps {
 
 function Surface({
   label,
+  field,
   text,
   t,
   change,
@@ -172,6 +191,7 @@ function Surface({
   const area = React.useRef<HTMLTextAreaElement>(null)
   const highlight = json && !!text && !folded && text.length <= 512 * 1024
   const id = React.useId()
+  const expandLabel = full ? t('退出全屏', 'Exit full screen') : t('全屏', 'Full screen')
 
   // Both layers use the native textarea's content width, including scrollbar changes.
   function align() {
@@ -196,23 +216,39 @@ function Surface({
       <div className="mat-editor-bar">
         <strong>{label}</strong>
         {setMode && (
-          <div className="mat-editor-mode" role="group" aria-label={t('编辑模式', 'Input mode')}>
-            <button type="button" aria-pressed={!json} onClick={() => setMode('text')}>
+          <div
+            className="mat-editor-mode"
+            role="group"
+            aria-label={`${label} · ${t('编辑模式', 'Input mode')}`}
+          >
+            <button type="button" aria-pressed={!json} onClick={() => json && setMode('text')}>
               {t('文本', 'Text')}
             </button>
-            <button type="button" aria-pressed={json} onClick={() => setMode('json')}>
+            <button type="button" aria-pressed={json} onClick={() => !json && setMode('json')}>
               JSON
             </button>
           </div>
         )}
-        {actions}
         <span className="mat-editor-gap" />
+        {actions}
         {json && (
           <FormatButtons t={t} disabled={!text || !!error} set={(choice) => change(formatJson(text, choice))} />
         )}
-        <Copy t={t} text={text} />
-        <button type="button" ref={trigger} onClick={toggle}>
-          {full ? t('退出全屏', 'Close') : t('全屏', 'Full screen')}
+        <Copy t={t} text={text} compact />
+        <button type="button" ref={trigger} onClick={toggle} title={expandLabel} aria-label={expandLabel}>
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d={full ? 'M7 2v5H2m11-5v5h5M7 18v-5H2m11 5v-5h5' : 'M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5'} />
+          </svg>
         </button>
       </div>
       {compact !== text && (
@@ -237,6 +273,7 @@ function Surface({
           )}
           <textarea
             aria-label={label}
+            data-param={field}
             ref={area}
             value={text}
             rows={rows ?? 4}
