@@ -35,6 +35,8 @@ Drafts only live in panel memory. Resetting the form or closing the panel clears
 
 ## Understand the result
 
+**Input / output tokens** appear separately in the result summary. Hover a value or focus it from the keyboard to see the total, cache and reasoning details. Cache and reasoning counts are not added again to the total. A total-only response shows `Tokens`. Missing values show `—`, and reported zero values show `0`. The plugin does not estimate missing usage or fees.
+
 In **Answer**, live reasoning expands up to six lines, or four in narrow windows. Scroll up to pause follow and back to the bottom to resume. Reasoning folds when the answer begins unless you are reviewing earlier text or explicitly kept it open. Click the heading to expand it or **Copy reasoning** to copy everything received. Non-streamed summaries start folded. Empty sections stay hidden.
 
 **First answer** measures time from sending to the first answer fragment. **Reasoning time (est.)** is the interval between the first nonblank reasoning and answer fragments. It excludes the first response wait and is not server compute time. **Est. speed** divides output tokens by seconds from the first content to completion. Missing inputs leave estimates unavailable.
@@ -73,7 +75,7 @@ Display name, context, notes and generation settings belong to a model. The alia
 
 For example, select library models A (current form) and B in Compare, then switch to B in Quick test. Both A and B remain selected when you return to Compare. The library entry is retained, not temporary input. A manual draft without a library entry cannot be retained separately. If the current form overlaps a checked target, the panel flags it and counts it once.
 
-**Batch** accepts one or more targets. Defaults are 3 runs per model, concurrency 1 and a 0 ms delay. A batch can send up to 100 requests. Stop a row or the whole queue. Success rates exclude cancellations and latency counts successful calls only. Batch results keep metrics, matches and errors rather than full answers or wire data.
+**Batch** accepts one or more targets. Defaults are 3 runs per model, concurrency 1 and a 0 ms delay. A batch can send up to 100 requests. Stop a row or the whole queue. Compare summaries and individual batch runs both show input and output tokens. Hover or focus a value for its breakdown. Mixed known and unknown usage indicates how many runs reported each field. Success rates exclude cancellations and latency counts successful calls only. Batch results keep metrics, matches and errors rather than full answers or wire data.
 
 **Share temperature and output limit**: a shared output limit takes priority over conflicting fields in each target's extra JSON. Leave it blank to keep individual limits. For example, a shared limit of `64` overrides a saved `max_tokens: 4096` for the run without modifying the saved value.
 

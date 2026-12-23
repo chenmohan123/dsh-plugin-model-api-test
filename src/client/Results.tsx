@@ -4,6 +4,8 @@ import type { Translate } from '../shared/types.ts'
 import { explain } from '../shared/jobs.ts'
 import { JsonView } from '../editor/index.tsx'
 import { Copy, RequestView } from './ui.tsx'
+import { TokenCells, TokenMetrics } from './TokenMetrics.tsx'
+import { tokenUsage } from './tokenUsage.ts'
 import { answerText, reasoningView, reasoningTime, scrollReading, type Reading } from './reasoning.ts'
 import {
   batchSummary,
@@ -81,9 +83,7 @@ export function Results(props: Props) {
                     <span>
                       {t('估算速度', 'Est. speed')} <b>{m.speed}</b>
                     </span>
-                    <span>
-                      Tokens <b>{m.tokens}</b>
-                    </span>
+                    <TokenMetrics source={r.outcome} t={t} />
                   </div>
                 </>
               )}
@@ -105,7 +105,8 @@ export function Results(props: Props) {
                       <th>{batch ? t('请求成功', 'Success') : t('状态', 'Status')}</th>
                       <th>{batch ? t('平均', 'Mean') : t('首个正文', 'First answer')}</th>
                       <th>{batch ? 'P95' : t('耗时', 'Time')}</th>
-                      <th className="mat-r-extra">Tokens</th>
+                      <th>{t('输入 Token', 'Input tokens')}</th>
+                      <th>{t('输出 Token', 'Output tokens')}</th>
                       {busy && <th />}
                     </tr>
                   </thead>
@@ -114,6 +115,7 @@ export function Results(props: Props) {
                       const x = g[0],
                         v = metrics(x, now),
                         s = batch ? batchSummary(g) : null,
+                        usage = s ?? x.outcome,
                         pending = pendingRows(g)
                       return (
                         <tr key={x.id} data-picked={g === group} onClick={() => select(x.id)}>
@@ -142,7 +144,7 @@ export function Results(props: Props) {
                           </td>
                           <td>{s ? seconds(s.mean) : v.answer}</td>
                           <td>{s ? seconds(s.p95) : v.elapsed}</td>
-                          <td className="mat-r-extra">{s ? (s.tokens ?? '—') : v.tokens}</td>
+                          <TokenCells source={usage} t={t} />
                           {busy && (
                             <td>
                               {!!pending.length && (
@@ -352,8 +354,7 @@ function Answer({ r, t, en, now, onReading }: Pick<Props, 't' | 'en' | 'now' | '
     [debug, setDebug] = React.useState('request')
   const o = r.outcome,
     text = answerText(r),
-    reason = reasoningView(r, now, r.reading),
-    u = o?.usage
+    reason = reasoningView(r, now, r.reading)
   const ref = React.useRef<HTMLDivElement>(null),
     follow = React.useRef(true)
   React.useEffect(() => {
@@ -436,12 +437,7 @@ function Answer({ r, t, en, now, onReading }: Pick<Props, 't' | 'en' | 'now' | '
                   [t('首个正文', 'First answer'), m.answer],
                   [t('总耗时', 'Elapsed'), m.elapsed],
                   [t('估算速度', 'Estimated speed'), m.speed],
-                  [t('输入', 'Input'), u?.input],
-                  [t('输出', 'Output'), u?.output],
-                  [t('其中思考', 'Reasoning'), u?.reasoning],
-                  [t('缓存命中', 'Cache read'), u?.cached],
-                  [t('缓存写入', 'Cache write'), u?.cacheWrite],
-                  [t('总用量', 'Total tokens'), u?.total],
+                  ...tokenUsage(o, t).statistics,
                   [t('实际模型', 'Returned model'), o.model],
                   [t('结束原因', 'Finish'), o.finish],
                   ['Request ID', o.requestId],
@@ -543,7 +539,7 @@ function BatchDetail({ rows, t, now, stop, busy, en }: Props) {
               ],
               [t('平均耗时', 'Mean'), seconds(s.mean)],
               ['P50 / P95', `${seconds(s.p50)} / ${seconds(s.p95)}`],
-              ['Tokens', s.tokens],
+              ...tokenUsage(s, t).statistics,
               [t('OK 命中率', 'OK match rate'), s.matchRate],
             ]}
           />
@@ -562,7 +558,8 @@ function BatchDetail({ rows, t, now, stop, busy, en }: Props) {
                 <th>#</th>
                 <th>{t('状态', 'Status')}</th>
                 <th>{t('耗时', 'Time')}</th>
-                <th>Tokens</th>
+                <th>{t('输入 Token', 'Input tokens')}</th>
+                <th>{t('输出 Token', 'Output tokens')}</th>
                 {busy && <th />}
               </tr>
             </thead>
@@ -575,7 +572,7 @@ function BatchDetail({ rows, t, now, stop, busy, en }: Props) {
                       <Status r={r} t={t} /> <HttpCode http={httpStatus(r)} />
                     </td>
                     <td>{metrics(r, now).elapsed}</td>
-                    <td>{r.outcome?.usage.total ?? '—'}</td>
+                    <TokenCells source={r.outcome} t={t} />
                     {busy && (
                       <td>
                         {!r.outcome && !r.skipped && (
@@ -586,7 +583,7 @@ function BatchDetail({ rows, t, now, stop, busy, en }: Props) {
                   </tr>
                   {r.outcome?.error && (
                     <tr>
-                      <td colSpan={busy ? 5 : 4} className="mat-error">
+                      <td colSpan={busy ? 6 : 5} className="mat-error">
                         {explain(r.outcome.http, en)} {r.outcome.error}
                       </td>
                     </tr>

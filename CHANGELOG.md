@@ -1,5 +1,12 @@
 # 变更记录 / Changelog
 
+## [0.2.18](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.18) · 2026-12-23
+
+- 测试结果直接分列显示输入和输出 Token。总量仍可查看，悬停可展开缓存与思考明细。批量汇总注明用量覆盖次数，不估算缺失值。
+- Results now separate input and output tokens. Keep the total available with cache and reasoning details on hover. Batch summaries show usage coverage without estimating missing values.
+- DSH 托管请求在取消、超时或中断后保留此前已返回的用量。
+- DSH-managed calls retain previously reported usage after cancellation, timeout or interruption.
+
 ## [0.2.17](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.17) · 2026-12-23
 
 - 修复管理模型和个人模板的「复制 / 删除」菜单出现在窗口左上角的问题。菜单与所在行的三点按钮右对齐，下方空间不足时向上展开。

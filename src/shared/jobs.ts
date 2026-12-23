@@ -1,6 +1,6 @@
 import { defaults } from './defaults.ts'
 import { containsCredential, sensitive } from './credentials.ts'
-import type { Draft, Library, Outcome, Piece, SavedConnection, WireRequest } from './types.ts'
+import type { Draft, Library, Outcome, Piece, SavedConnection, Usage, WireRequest } from './types.ts'
 
 export function connectionDraft(current: Draft, lib: Library, connection?: SavedConnection): Draft {
   const { user, system, userMode, systemMode, images } = current
@@ -72,6 +72,17 @@ export function stats(rows: Outcome[]) {
   const times = ok.map((x) => x.duration).sort((a, b) => a - b)
   const p = (q: number) => times[Math.ceil(q * times.length) - 1]
   const cancelled = rows.filter((x) => x.status === 'cancelled').length
+  // Usage can arrive even on failed or stopped requests. Count each field independently.
+  const usage: Usage = {},
+    reported: Usage = {}
+  for (const row of rows) {
+    for (const key of ['input', 'output', 'cached', 'cacheWrite', 'reasoning', 'total'] as const) {
+      const value = row.usage[key]
+      if (value == null || !Number.isSafeInteger(value) || value < 0) continue
+      usage[key] = (usage[key] ?? 0) + value
+      reported[key] = (reported[key] ?? 0) + 1
+    }
+  }
   return {
     success: ok.length,
     completed: rows.length - cancelled,
@@ -80,9 +91,9 @@ export function stats(rows: Outcome[]) {
     mean: ok.length ? times.reduce((a, b) => a + b, 0) / ok.length : undefined,
     p50: p(0.5),
     p95: p(0.95),
-    tokens: rows.some((x) => x.usage.total !== undefined)
-      ? rows.reduce((sum, x) => sum + (x.usage.total ?? 0), 0)
-      : undefined,
+    tokens: usage.total,
+    usage,
+    coverage: { samples: rows.length, reported },
   }
 }
 

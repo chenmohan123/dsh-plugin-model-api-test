@@ -161,6 +161,54 @@ test('DSH one-shot call has no session, merges disjoint cache counts and reports
   assert.equal((await run(ctx, { ...d, model: 'bad' }, AbortSignal.timeout(2000), () => {})).status, 'failed')
 })
 
+test('DSH retains reported usage when a later event aborts, times out or fails', async () => {
+  const { run } = await import('../../src/host/run.ts')
+  for (const mode of ['cancel', 'timeout', 'error'] as const) {
+    const controller = new AbortController()
+    let closed = false
+    const ctx = {
+      llm: {
+        async *stream() {
+          try {
+            yield { type: 'text-delta', text: 'partial' }
+            yield {
+              type: 'usage',
+              usage: {
+                inputTokens: 10,
+                cacheReadTokens: 4,
+                cacheWriteTokens: 1,
+                outputTokens: 5,
+                reasoningTokens: 2,
+              },
+            }
+            if (mode === 'error') throw new Error('fake-private-key upstream disconnected')
+            controller.abort(mode === 'timeout' ? new DOMException('deadline', 'TimeoutError') : undefined)
+            yield { type: 'text-delta', text: 'must not appear' }
+          } finally {
+            closed = true
+          }
+        },
+      },
+    }
+    const result = await run(
+      ctx,
+      { ...defaults(), provider: 'demo', model: 'demo', key: 'fake-private-key' },
+      controller.signal,
+      () => {},
+    )
+    assert.equal(
+      result.status,
+      mode === 'cancel' ? 'cancelled' : mode === 'timeout' ? 'timeout' : 'interrupted',
+    )
+    assert.deepEqual(result.usage, { input: 15, output: 5, cached: 4, cacheWrite: 1, reasoning: 2, total: 20 })
+    assert.equal(result.text, 'partial')
+    assert.equal(result.streamed, true)
+    assert.ok(result.answer !== undefined)
+    assert.equal(closed, true)
+    assert.doesNotMatch(JSON.stringify(result), /fake-private-key|must not appear/)
+  }
+})
+
 test('owner routes validate input, publish ordered events and cleanly unload', async () => {
   const { apply } = await import('../../src/host/index.ts')
   const routes = new Map(),

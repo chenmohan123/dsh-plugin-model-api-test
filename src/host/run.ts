@@ -79,42 +79,49 @@ async function dshCall(ctx: Dict, d: Draft, signal: AbortSignal, emit: (p: Piece
     model: d.model,
   }
   let count = 0
-  for await (const event of ctx.llm.stream(request)) {
-    signal.throwIfAborted()
-    if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
-      const type = event.type === 'text-delta' ? 'text' : 'reasoning'
-      count += Buffer.byteLength(event.text)
-      if (count > 8 * 1024 * 1024) throw Error('输出超过限制 / Response too large')
-      result[type] += event.text
-      emit({ type, value: event.text })
-    } else if (event.type === 'usage') {
-      const u = event.usage
-      const input = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0)
-      result.usage = {
-        input,
-        output: u.outputTokens,
-        cached: u.cacheReadTokens,
-        cacheWrite: u.cacheWriteTokens,
-        reasoning: u.reasoningTokens,
-        total: u.totalTokens ?? input + u.outputTokens,
+  try {
+    for await (const event of ctx.llm.stream(request)) {
+      signal.throwIfAborted()
+      if (event.type === 'text-delta' || event.type === 'reasoning-delta') {
+        const type = event.type === 'text-delta' ? 'text' : 'reasoning'
+        count += Buffer.byteLength(event.text)
+        if (count > 8 * 1024 * 1024) throw Error('输出超过限制 / Response too large')
+        result[type] += event.text
+        emit({ type, value: event.text })
+      } else if (event.type === 'usage') {
+        const u = event.usage
+        const input = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0)
+        result.usage = {
+          input,
+          output: u.outputTokens,
+          cached: u.cacheReadTokens,
+          cacheWrite: u.cacheWriteTokens,
+          reasoning: u.reasoningTokens,
+          total: u.totalTokens ?? input + u.outputTokens,
+        }
+      } else if (event.type === 'block-end' && event.block?.type === 'tool-call') {
+        ;(result.tools ??= []).push(event.block)
+      } else if (event.type === 'finish') {
+        const { kind, failure } = event.reason
+        result.finish = kind
+        result.status =
+          kind === 'aborted'
+            ? 'cancelled'
+            : kind === 'error'
+              ? 'failed'
+              : kind === 'max-tokens'
+                ? 'truncated'
+                : 'success'
+        result.error = failure?.message
+        result.requestId = failure?.requestId
+        break
       }
-    } else if (event.type === 'block-end' && event.block?.type === 'tool-call') {
-      ;(result.tools ??= []).push(event.block)
-    } else if (event.type === 'finish') {
-      const { kind, failure } = event.reason
-      result.finish = kind
-      result.status =
-        kind === 'aborted'
-          ? 'cancelled'
-          : kind === 'error'
-            ? 'failed'
-            : kind === 'max-tokens'
-              ? 'truncated'
-              : 'success'
-      result.error = failure?.message
-      result.requestId = failure?.requestId
-      break
     }
+  } catch (error) {
+    // Keep usage received before the stream failed. The caller assigns cancellation/timeout status.
+    const e = error as Error & { cause?: Error }
+    result.status = count ? 'interrupted' : 'failed'
+    result.error = [e.message, e.cause?.message].filter(Boolean).join(' · ')
   }
   return result
 }

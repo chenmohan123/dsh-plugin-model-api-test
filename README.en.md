@@ -4,9 +4,9 @@
 
 Test model APIs in DeepSeek Harness. Send one prompt to several models and compare answers, latency and token usage.
 
-![Select a model in DSH, send a prompt and review the answer and response times](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.17/docs/quick-test.en.png)
+![Select a model in DSH, send a prompt and review the answer and response times](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.18/docs/quick-test.en.png)
 
-*Interface illustration with example connections and simulated results.* [Enlarge image](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.17/docs/quick-test.en.png)
+*Interface illustration with example connections and simulated results.* [Enlarge image](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.18/docs/quick-test.en.png)
 
 ## Install
 
