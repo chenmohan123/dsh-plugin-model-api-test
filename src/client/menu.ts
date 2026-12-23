@@ -26,35 +26,45 @@ export function menuFocus<T>(items: readonly T[], active: unknown, fromEnd: bool
 }
 
 type Size = { width: number; height: number }
+export type MenuAlignment = 'start' | 'end' | 'row-end'
+
 export function menuPlacement(
   anchor: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>,
-  viewport: Size & { left?: number; right?: number },
+  viewport: Size & { left?: number; right?: number; top?: number; bottom?: number },
   size: Size,
   footerHeight = 0,
-  align: 'start' | 'end' = 'start',
+  align: MenuAlignment = 'start',
 ) {
-  const end = align === 'end'
-  const inset = end ? 16 : 8
-  const gap = end ? 6 : 5
+  const end = align !== 'start'
+  const inset = align === 'end' ? 16 : 8
+  const gap = align === 'row-end' ? 4 : end ? 6 : 5
+  const minWidth = align === 'row-end' ? 128 : end ? 200 : 180
   const min = Math.max(0, viewport.left ?? 0)
   const max = Math.min(viewport.width, viewport.right ?? viewport.width)
+  const upper = Math.max(0, viewport.top ?? 0)
+  const lower = Math.min(viewport.height, viewport.bottom ?? viewport.height)
   if (
-    anchor.bottom <= 0 ||
-    anchor.top >= viewport.height ||
+    anchor.bottom <= anchor.top ||
+    anchor.right <= anchor.left ||
+    anchor.bottom <= upper ||
+    anchor.top >= lower ||
     anchor.right <= min ||
     anchor.left >= max ||
     max - min <= 2 * inset ||
-    viewport.height <= 16
+    lower - upper <= 16
   )
     return
-  const width = Math.min(max - min - 2 * inset, 240, Math.max(end ? 200 : 180, size.width))
+  const width = Math.min(max - min - 2 * inset, 240, Math.max(minWidth, size.width))
   const left = Math.max(min + inset, Math.min(end ? anchor.right - width : anchor.left, max - inset - width))
-  const above = anchor.top - gap - 8
-  const below = viewport.height - 8 - anchor.bottom - gap
+  // A scrolled row may only be partially visible. Keep both edges inside the dialog.
+  const aboveEnd = Math.min(anchor.top - gap, lower - 8)
+  const belowStart = Math.max(anchor.bottom + gap, upper + 8)
+  const above = aboveEnd - upper - 8
+  const below = lower - 8 - belowStart
   const up = below < size.height && above > below
   const maxHeight = Math.min(size.height, Math.max(0, up ? above : below))
   if (!maxHeight) return
-  const top = up ? anchor.top - gap - maxHeight : anchor.bottom + gap
+  const top = up ? aboveEnd - maxHeight : belowStart
   // Reserve padding and borders (12px), footer margin (5px), one heading (26px) and option (30px).
   const scrollAll = footerHeight > 0 && maxHeight < footerHeight + 12 + 5 + 26 + 30
   return { left, top, width, maxHeight, scrollAll, clipped: maxHeight < size.height }

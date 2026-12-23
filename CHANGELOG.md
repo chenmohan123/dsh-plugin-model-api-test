@@ -1,5 +1,10 @@
 # 变更记录 / Changelog
 
+## [0.2.17](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.17) · 2026-12-23
+
+- 修复管理模型和个人模板的「复制 / 删除」菜单出现在窗口左上角的问题。菜单与所在行的三点按钮右对齐，下方空间不足时向上展开。
+- Fixed the Duplicate / Delete menu appearing at the top left of the window. Model and personal template menus now align to the row’s More actions button and open above it when needed.
+
 ## [0.2.16](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.16) · 2026-12-22
 
 - 中英文首页各用一张 DSH 快速测试示意图展示操作流程，优先说明 npm 安装方式。完整使用指南、常见问题和按协议整理的参数说明移至独立文档。插件功能不变。

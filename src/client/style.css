@@ -1049,39 +1049,20 @@
   color: var(--fg);
   background: var(--mat-hover);
 }
-/* The native popover uses its own trigger as the implicit anchor, above the scrollable dialog. */
-.mat .mat-moreMenu {
-  position: fixed;
-  inset: auto;
-  top: anchor(bottom);
-  right: anchor(right);
-  position-try-fallbacks:
-    flip-block,
-    flip-inline,
-    flip-block flip-inline;
-  position-visibility: anchors-visible;
-  margin: 4px 0;
-  padding: 5px;
-  min-width: min(128px, 90vw);
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  overflow: auto;
-  color: var(--fg);
-  background: var(--mat-surface);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  box-shadow: 0 6px 20px var(--mat-shadow);
-}
 .mat .mat-moreMenu:popover-open {
   display: grid;
   gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
 }
-.mat .mat-moreMenu button {
+.mat .mat-dialog .mat-moreMenu button[role='menuitem'] {
   display: flex;
   align-items: center;
   gap: 9px;
+  min-height: 31px;
   padding: 5px 10px;
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .mat .mat-dialog .mat-actions .mat-moreMenu button.mat-delete:not(.primary),
 .mat .mat-dialog .mat-actions .mat-moreMenu button.mat-delete:not(.primary):hover:not(:disabled) {

@@ -1,15 +1,22 @@
 import * as React from 'react'
-import { menuFocus, menuKey, menuPlacement } from './menu.ts'
+import { menuFocus, menuKey, menuPlacement, type MenuAlignment } from './menu.ts'
+
+const popupClass: Record<MenuAlignment, string> = {
+  start: 'mat-templateMenu',
+  end: 'mat-connectionMenu',
+  'row-end': 'mat-moreMenu',
+}
 
 interface Props {
   label: string
+  title?: string
   trigger: React.ReactNode
   triggerClass: string
   disabled?: boolean
   hint?: string
   feedback?: string
   onOpen?: () => void
-  align?: 'start' | 'end'
+  align?: MenuAlignment
   layoutKey?: unknown
   children: React.ReactNode | (() => React.ReactNode)
 }
@@ -20,6 +27,7 @@ const enabledItems = (popup: HTMLElement) =>
 // A top-layer popover avoids clipping inside both the scrolling work area and full-screen editor.
 export function ToolbarMenu({
   label,
+  title,
   trigger,
   triggerClass,
   disabled,
@@ -46,7 +54,8 @@ export function ToolbarMenu({
     }
     const doc = popup.ownerDocument,
       win = doc.defaultView!
-    const pane = align === 'end' ? button.closest('.mat-work') : null
+    const row = align === 'row-end'
+    const pane = row ? button.closest('.mat-dialog') : align === 'end' ? button.closest('.mat-work') : null
     const position = () => {
       if (!popup.matches(':popover-open')) return
       const bounds = pane?.getBoundingClientRect()
@@ -55,6 +64,8 @@ export function ToolbarMenu({
         height: doc.documentElement.clientHeight,
         left: bounds?.left,
         right: bounds?.right,
+        top: row ? bounds?.top : undefined,
+        bottom: row ? bounds?.bottom : undefined,
       }
       const rect = button.getBoundingClientRect()
       popup.style.maxHeight = ''
@@ -82,6 +93,7 @@ export function ToolbarMenu({
       )
     }
     position()
+    if (!popup.matches(':popover-open')) return
     // Don't scroll past the explanation to a connection action when the menu first opens.
     const hintFirst = popup.hasAttribute('data-hint-first')
     const target = menuFocus(enabledItems(popup), doc.activeElement, startAtEnd.current, hintFirst) ?? popup
@@ -140,7 +152,7 @@ export function ToolbarMenu({
         aria-expanded={open}
         aria-controls={id}
         aria-label={feedback || label}
-        title={feedback || label}
+        title={feedback || title || label}
         popoverTarget={id}
       >
         {trigger}
@@ -153,7 +165,7 @@ export function ToolbarMenu({
         popover="auto"
         aria-label={label}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className={`mat-toolbarPopup ${align === 'end' ? 'mat-connectionMenu' : 'mat-templateMenu'}`}
+        className={`mat-toolbarPopup ${popupClass[align]}`}
         onToggle={(event) => {
           const visible = event.newState === 'open'
           setOpen(visible)

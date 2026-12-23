@@ -16,6 +16,7 @@ import { protocols } from './state.ts'
 import { templateDraft, templateGroups } from './prompts.ts'
 import { SaveModel } from './SaveModel.tsx'
 import { Glyph } from './Console.tsx'
+import { ToolbarMenu } from './ToolbarMenu.tsx'
 import { defaultPreference, modelAction, removalLabel, savedTarget } from './overlays.ts'
 import { contextBadge, type ContextBadge } from './contextWindow.ts'
 import { saveAddress } from './save.ts'
@@ -62,15 +63,8 @@ function RowActions({
   favorite: boolean
   pin: React.MouseEventHandler<HTMLButtonElement>
 }) {
-  const id = React.useId()
-  const trigger = React.useRef<HTMLButtonElement>(null)
-  const menu = React.useRef<HTMLDivElement>(null)
   const star = favorite ? t('取消默认', 'Clear default') : t('设为默认', 'Set default')
   const more = t('更多操作', 'More actions')
-  const dismiss = () => {
-    menu.current?.hidePopover()
-    trigger.current?.focus({ preventScroll: true })
-  }
   return (
     <div className="mat-actions mat-rowActions" role="group" aria-label={name}>
       <button onClick={use}>{t('使用', 'Use')}</button>
@@ -89,81 +83,22 @@ function RowActions({
         <Glyph name="star" size={17} />
       </button>
       {remove ? (
-        <>
-          <button
-            ref={trigger}
-            className="mat-iconBtn mat-more"
-            aria-haspopup="menu"
-            aria-label={`${more} · ${name}`}
-            title={more}
-            popoverTarget={id}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                e.currentTarget.click()
-              }
-            }}
-          >
-            <Glyph name="more" size={18} />
+        <ToolbarMenu
+          label={`${more} · ${name}`}
+          title={more}
+          triggerClass="mat-iconBtn mat-more"
+          trigger={<Glyph name="more" size={18} />}
+          align="row-end"
+        >
+          <button type="button" role="menuitem" tabIndex={-1} onClick={duplicate}>
+            <Glyph name="duplicate" size={15} />
+            {t('复制', 'Duplicate')}
           </button>
-          <div
-            id={id}
-            ref={menu}
-            role="menu"
-            aria-label={name}
-            className="mat-moreMenu"
-            popover="auto"
-            onToggle={(e) => {
-              if (e.newState === 'open') e.currentTarget.querySelector('button')?.focus({ preventScroll: true })
-            }}
-            onBlur={(e) => {
-              if (e.relatedTarget !== trigger.current && !e.currentTarget.contains(e.relatedTarget))
-                e.currentTarget.hidePopover()
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                dismiss()
-                return
-              }
-              const items = Array.from(e.currentTarget.querySelectorAll('button'))
-              const index = items.indexOf(e.target as HTMLButtonElement)
-              if (e.key === 'Home' || e.key === 'End' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                e.preventDefault()
-                const next =
-                  e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? items.length - 1
-                      : (index + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
-                items[next].focus()
-              }
-            }}
-          >
-            <button
-              role="menuitem"
-              onClick={() => {
-                dismiss()
-                duplicate()
-              }}
-            >
-              <Glyph name="duplicate" size={15} />
-              {t('复制', 'Duplicate')}
-            </button>
-            <button
-              role="menuitem"
-              className="mat-delete"
-              onClick={() => {
-                dismiss()
-                remove()
-              }}
-            >
-              <Glyph name="trash" size={15} />
-              {t('删除', 'Delete')}
-            </button>
-          </div>
-        </>
+          <button type="button" role="menuitem" tabIndex={-1} className="mat-delete" onClick={remove}>
+            <Glyph name="trash" size={15} />
+            {t('删除', 'Delete')}
+          </button>
+        </ToolbarMenu>
       ) : (
         <button onClick={duplicate}>{t('复制', 'Duplicate')}</button>
       )}
