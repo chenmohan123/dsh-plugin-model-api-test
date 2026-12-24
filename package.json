@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-model-api-test",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "description": "Test model APIs, compare latency and token usage, and inspect streaming responses in DeepSeek Harness.",
   "author": "Model API Test contributors",
   "homepage": "https://github.com/chenmohan123/dsh-plugin-model-api-test",
@@ -25,7 +25,7 @@
     "model-testing"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.3 || ^0.4.0-alpha.1"
   },
   "main": "./dist/index.js",
   "exports": {

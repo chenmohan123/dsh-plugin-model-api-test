@@ -8,7 +8,7 @@ Open **Plugins → Add Plugin** in DeepSeek Harness, enter `dsh-plugin-model-api
 
 For offline installation, download the plugin ZIP and the companion `.sha256` checksum from [GitHub Releases](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/latest). Verify and extract it to a permanent directory. In **Plugins → Add Plugin → Local Directory**, select the folder that directly contains `package.json`. To update, extract the new version and reload the plugin. GitHub source archives require a build first.
 
-The declared DSH range is `^0.3.0-rc.3`. Local loading, sidebar registration and catalog access were checked on Windows Desktop `0.3.0-rc.4`. Shared connections and credential handling were tested in isolation. These checks do not establish compatibility with every provider.
+The plugin supports DSH 0.3 from `0.3.0-rc.3` and DSH 0.4 from `0.4.0-alpha.1`. If DSH 0.4 marks an older plugin incompatible, update to plugin `0.2.19` or a later compatible version. You do not need to clear the library or grant a version exemption. Shared connections and credential handling were tested in isolation, not with every provider.
 
 ## Send your first request
 

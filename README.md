@@ -4,9 +4,9 @@
 
 在 DeepSeek Harness 里测试模型 API，用同一条提示词对比不同模型的回答、耗时和 Token 用量。
 
-![在 DSH 中选中模型，发送提示词，查看回答和响应耗时](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.18/docs/quick-test.png)
+![在 DSH 中选中模型，发送提示词，查看回答和响应耗时](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.19/docs/quick-test.png)
 
-*界面示意，连接和测试数据仅供演示。* [查看大图](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.18/docs/quick-test.png)
+*界面示意，连接和测试数据仅供演示。* [查看大图](https://raw.githubusercontent.com/chenmohan123/dsh-plugin-model-api-test/v0.2.19/docs/quick-test.png)
 
 ## 安装
 

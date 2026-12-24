@@ -1,5 +1,10 @@
 # 变更记录 / Changelog
 
+## [0.2.19](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.19) · 2026-12-24
+
+- 支持 DSH `0.4.0-alpha.1` 起的 0.4 系列，保留 `0.3.0-rc.3` 起的 0.3 系列支持。修复升级后插件被版本检查拦截的问题，无需版本豁免或数据迁移。
+- Added support for DSH 0.4 starting at `0.4.0-alpha.1` while retaining 0.3 support from `0.3.0-rc.3`. The plugin no longer fails the version check after this upgrade. No exemption or data migration is required.
+
 ## [0.2.18](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.18) · 2026-12-23
 
 - 测试结果直接分列显示输入和输出 Token。总量仍可查看，悬停可展开缓存与思考明细。批量汇总注明用量覆盖次数，不估算缺失值。

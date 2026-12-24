@@ -12,6 +12,7 @@ const install = process.env.DSH_INSTALL_DIR
 if (!install || !process.versions.electron)
   throw Error('Run this check using the installed DSH Desktop runtime.')
 const runtime = createRequire(join(install, 'package.json'))
+const { evaluatePluginCompatibility } = runtime('@deepseek-ai/dsh-app-boot')
 const { Context } = runtime('@deepseek-ai/cordis')
 const { LlmRuntime, LlmAdapter } = runtime('@deepseek-ai/dsh-llm')
 const installed = runtime('@deepseek-ai/dsh/package.json')
@@ -24,6 +25,16 @@ const files = unzipSync(bytes)
 const pkg = JSON.parse(strFromU8(files['package.json']))
 assert.equal(pkg.name, manifest.name)
 assert.equal(pkg.version, manifest.version)
+// Loading a module in plain Cordis skips Desktop's version gate. Check both installation paths first.
+for (const candidate of [pkg, manifest]) {
+  assert.equal(evaluatePluginCompatibility(candidate), undefined, 'Desktop would reject this plugin')
+  for (const version of ['0.3.0-rc.3', '0.3.0-rc.4', '0.4.0-alpha.1']) {
+    assert.equal(evaluatePluginCompatibility(candidate, {}, version), undefined, `Unsupported DSH ${version}`)
+  }
+  for (const version of ['0.3.0-rc.2', '0.4.0-alpha.0', '0.5.0-alpha.1']) {
+    assert.ok(evaluatePluginCompatibility(candidate, {}, version), `Unexpected support for DSH ${version}`)
+  }
+}
 const root = await mkdtemp(join(tmpdir(), 'mat-host-check-'))
 const fixture = join(root, 'fixture.yml')
 const extracted = join(root, 'unpacked')
@@ -203,7 +214,7 @@ try {
   await checkBoot(1)
   await checkBoot(2)
   console.log(
-    `PASS DSH ${installed.version} · ZIP ${hash} · offline stream, save, reopen, preview, export, shared update guard, separate connection, forget and unload`,
+    `PASS DSH ${installed.version} · ZIP ${hash} · version gate, offline stream, save, reopen, preview, export, shared update guard, separate connection, forget and unload`,
   )
 } finally {
   assert.equal(dirname(root), tmpdir())
