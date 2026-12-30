@@ -153,6 +153,9 @@ export interface Library {
   templates: Template[]
   defaultModel?: string
   defaultTemplate?: string
+  modelOrder?: string[]
+  catalogOrder?: string[] // Plugin-only display preference; never changes DSH routes.
+  groupOrder?: string[]
 }
 export type LibraryAction = { revision: number } & (
   | { op: 'context'; id: string; context?: number; localContext: number | null }
@@ -171,6 +174,9 @@ export type LibraryAction = { revision: number } & (
   | { op: 'delete'; kind: 'connections' | 'models' | 'templates'; id: string }
   | { op: 'defaults'; model?: string; template?: string } // complete replacement
   | { op: 'import'; data: unknown; conflict: 'skip' | 'copy' | 'overwrite' }
+  | { op: 'reorder'; kind: 'models'; ids: string[] }
+  | { op: 'reorder'; kind: 'groups'; ids: string[] }
+  | { op: 'reorderCatalog'; ids: string[] }
 )
 export interface Store {
   snapshot(): Promise<Library>

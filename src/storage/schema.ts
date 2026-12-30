@@ -123,6 +123,9 @@ export const library = z.object({
   templates: z.array(template),
   defaultModel: optionalString,
   defaultTemplate: optionalString,
+  modelOrder: z.array(text).optional(),
+  catalogOrder: z.array(text).optional(),
+  groupOrder: z.array(text).optional(),
 })
 const binding = z.string().regex(/^cred-[a-f0-9-]{36}$/)
 export const stateSchema = library.extend({

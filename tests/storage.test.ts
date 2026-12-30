@@ -7,8 +7,7 @@ import { openStore } from '../src/storage/index.ts'
 
 // The real domain validates on open, returns live immutable values and commits
 // only after set succeeds. Keep our fake disk separate from that live view.
-function fixture() {
-  let disk: string | undefined
+function fixture(disk?: string) {
   let open = false
   const records = new Map<string, any>()
   const fail = { write: false, remember: false, remove: false }
@@ -939,6 +938,136 @@ test('import skips dependents of skipped connections, copies graphs and clears o
   assert.equal(overwritten.templates[0].user, 'new text')
   assert.equal(overwritten.models[0].connectionId, lib.connections[0].id)
   assert.equal(f.records.size, 0)
+})
+
+test('deleting the first model from a legacy library freezes visible group order before removal', async () => {
+  const old = {
+    revision: 7,
+    templates: [],
+    connections: ['A', 'B', 'C'].map((id) => ({
+      id,
+      name: id,
+      protocol: 'chat',
+      url: 'https://example.test/v1',
+      timeout: 120,
+      headers: {},
+    })),
+    models: ['A1', 'B1', 'C1', 'A2'].map((id) => ({
+      id,
+      model: id,
+      name: id,
+      connectionId: id[0],
+      params: { stream: true },
+    })),
+  }
+  for (const modelOrder of [undefined, ['B1', 'A1', 'C1', 'A2']]) {
+    const f = fixture(JSON.stringify({ ...old, modelOrder }))
+    const store = await openStore(f.ctx)
+    const before = modelOrder ? ['B', 'A', 'C'] : ['A', 'B', 'C']
+    const removed = await store.act({ op: 'delete', kind: 'models', id: 'A1', revision: 7 })
+    assert.deepEqual(
+      removed.groupOrder,
+      before.map((id) => `connection:${id}`),
+    )
+    await store.close()
+    const reopened = await openStore(f.ctx)
+    assert.deepEqual((await reopened.snapshot()).groupOrder, removed.groupOrder)
+    const last = await reopened.act({ op: 'delete', kind: 'models', id: 'A2', revision: removed.revision })
+    assert.deepEqual(last.groupOrder, ['connection:B', 'connection:C'])
+    await reopened.close()
+  }
+})
+
+test('catalog display order survives restart without granting catalog IDs access to saved order or exports', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const saved = await first(store)
+  const ids = ['two', 'one'].map((id) => `dsh:${JSON.stringify(['office', id])}`)
+  const revision = saved.revision
+  await assert.rejects(
+    store.act({ op: 'reorder', kind: 'models', revision, ids: [...saved.modelOrder!, ...ids] }),
+    /顺序/,
+  )
+  await assert.rejects(store.act({ op: 'reorderCatalog', revision, ids: [ids[0], ids[0]] }), /顺序/)
+  await assert.rejects(store.act({ op: 'reorderCatalog', revision, ids: [saved.models[0].id] }), /顺序/)
+  const ordered = await store.act({ op: 'reorderCatalog', revision, ids })
+  assert.deepEqual(ordered.models, saved.models)
+  assert.deepEqual(ordered.connections, saved.connections)
+  assert.equal('catalogOrder' in (await store.exportData(true)), false)
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  assert.deepEqual((await reopened.snapshot()).catalogOrder, ids)
+  await reopened.close()
+})
+
+test('new models and connections are added first while edits keep their place, and reorder persists across restart', async () => {
+  const f = fixture()
+  const store = await openStore(f.ctx)
+  const one = await first(store)
+  const second = await store.act({
+    op: 'save',
+    revision: one.revision,
+    name: 'Second',
+    draft: { ...selected(one), modelId: undefined, model: 'second' },
+  })
+  assert.deepEqual(second.modelOrder, [second.models[1].id, one.models[0].id])
+  const third = await store.act({
+    op: 'save',
+    revision: second.revision,
+    name: 'Third',
+    draft: {
+      ...selected(second),
+      modelId: undefined,
+      connectionId: undefined,
+      model: 'third',
+      url: 'https://other.example.test/v1',
+    },
+  })
+  assert.deepEqual(third.modelOrder, [third.models[2].id, second.models[1].id, one.models[0].id])
+  assert.equal(third.groupOrder?.length, 2)
+  const edit = await store.act({
+    op: 'save',
+    revision: third.revision,
+    name: 'Renamed',
+    draft: selected(third, 2),
+    note: 'edited',
+  })
+  assert.deepEqual(edit.modelOrder, third.modelOrder)
+  const reordered = await store.act({
+    op: 'reorder',
+    kind: 'models',
+    revision: edit.revision,
+    ids: [edit.models[0].id, edit.models[2].id, edit.models[1].id],
+  })
+  assert.deepEqual(reordered.modelOrder, [edit.models[0].id, edit.models[2].id, edit.models[1].id])
+  const groups = await store.act({
+    op: 'reorder',
+    kind: 'groups',
+    revision: reordered.revision,
+    ids: ['connection:missing', ...(reordered.groupOrder ?? []).slice(1), reordered.groupOrder?.[0] ?? ''],
+  })
+  assert.deepEqual(groups.groupOrder, [reordered.groupOrder![1], reordered.groupOrder![0]])
+  await assert.rejects(
+    store.act({ op: 'reorder', kind: 'models', revision: groups.revision, ids: ['missing'] }),
+    /顺序/,
+  )
+  const removed = await store.act({
+    op: 'delete',
+    kind: 'models',
+    revision: groups.revision,
+    id: groups.models[1].id,
+  })
+  assert.equal(removed.modelOrder?.includes(groups.models[1].id), false)
+  await store.close()
+  const reopened = await openStore(f.ctx)
+  try {
+    const restored = await reopened.snapshot()
+    assert.deepEqual(restored.modelOrder, removed.modelOrder)
+    assert.deepEqual(restored.groupOrder, removed.groupOrder)
+    assert.equal(restored.models.length, 2)
+  } finally {
+    await reopened.close()
+  }
 })
 
 test('credentials in custom header values, tool options and URLs stay out of configuration', async () => {

@@ -14,6 +14,7 @@ import { Glyph, ModeBar, ModelTree } from './Console.tsx'
 import { applyTemplate, editPromptForm, expectsOK, promptForm } from './prompts.ts'
 import { TemplateMenu } from './TemplateMenu.tsx'
 import {
+  afterReorder,
   cleanTargets,
   countCalls,
   draftChoice,
@@ -31,6 +32,9 @@ import {
   selectTarget,
   startingDraft,
   targetLabels,
+  treeReorder,
+  type TreeDrop,
+  type TreeItem,
 } from './consoleState.ts'
 import { Modal, RequestView } from './ui.tsx'
 import { ModelInfoDialog } from './ModelInfoDialog.tsx'
@@ -119,6 +123,8 @@ export function App({ en }: { en: boolean }) {
   const scroll = React.useRef({ input: 0, result: 0 })
   const [overwritten, setOverwritten] = React.useState<string[]>([])
   const [discard, setDiscard] = React.useState<{ proceed: () => void }>()
+  const [ordering, setOrdering] = React.useState(false)
+  const orderingRef = React.useRef(false)
   function invalidatePreview() {
     previewRequest.current?.abort()
     previewRequest.current = null
@@ -554,6 +560,32 @@ export function App({ en }: { en: boolean }) {
     if (popup) setPicking(next)
     else setTargets(next)
   }
+  async function reorder(active: TreeItem, target: TreeDrop) {
+    if (orderingRef.current) return
+    const request = treeReorder(lib, groups, active, target)
+    if (!request) return
+    orderingRef.current = true
+    setOrdering(true)
+    setError('')
+    try {
+      const next = await api<Library>('library', request)
+      setLib(next)
+      set((old) => afterReorder(old, request.revision, next))
+    } catch (e) {
+      const message = String((e as Error)?.message ?? e)
+      setError(
+        message === 'Unsupported action'
+          ? t(
+              '当前插件后端不支持排序，请重新加载「模型测试」后刷新页面。',
+              'Reload the Model API test plugin and refresh the page to enable sorting.',
+            )
+          : message,
+      )
+    } finally {
+      orderingRef.current = false
+      setOrdering(false)
+    }
+  }
   function openTree(intent: 'models' | 'targets') {
     if (runs.busy) return
     cancel()
@@ -598,6 +630,7 @@ export function App({ en }: { en: boolean }) {
       close()
       guard(() => load(connectionDraft(d, lib, c)))
     },
+    reorder: ordering ? undefined : reorder,
   }
   function closeTree() {
     setError('')

@@ -6,6 +6,8 @@ import { apply } from '../../src/host/index.ts'
 import { defaults } from '../../src/shared/defaults.ts'
 import { savedDraft } from '../../src/shared/jobs.ts'
 import { frames } from '../../src/client/api.ts'
+import { afterReorder, modelGroups, treeReorder } from '../../src/client/consoleState.ts'
+import { prepareSave } from '../../src/client/save.ts'
 import { detailResult } from '../../src/client/overlays.ts'
 import { contextAction } from '../../src/client/contextWindow.ts'
 import type { Dict, Draft, Library, Protocol } from '../../src/shared/types.ts'
@@ -69,6 +71,83 @@ async function host(services: Dict = {}) {
     },
   }
 }
+
+test('mixed tree drops keep saved, preset and live catalog orders independent through the host', async (t) => {
+  const { post, close } = await host({
+    modelController: {
+      catalog: async () => ({ groups: [{ id: 'office', models: [{ id: 'one' }, { id: 'two' }] }] }),
+    },
+  })
+  t.after(close)
+  const catalog = await (await post('catalog', {})).json()
+  const send = async (body: unknown): Promise<Library> => {
+    const response = await post('library', body)
+    const data = await response.json()
+    assert.equal(response.status, 200, data.error)
+    return data
+  }
+  const base = { ...defaults(), url: 'https://example.test/v1', model: 'a1' }
+  let lib = await send({ op: 'save', revision: 0, draft: base, name: 'A1', connectionName: 'A' })
+  const a = lib.connections[0].id
+  for (const draft of [
+    { ...base, provider: 'office', model: 'one' },
+    { ...base, model: 'a2', connectionId: a },
+    { ...base, provider: 'office', model: 'two' },
+  ])
+    lib = await send({ op: 'save', revision: lib.revision, name: draft.model, draft })
+  const [a1, p1, a2, p2] = lib.models.map((m) => m.id)
+  const groups = () => modelGroups(lib, catalog, (zh) => zh)
+  const draft = {
+    ...savedDraft(defaults(), lib, a1),
+    user: 'unsaved',
+    params: { stream: false, maxTokens: 42 },
+  }
+  let active = draft as Draft
+  async function move(kind: 'models' | 'groups', id: string, before: string) {
+    const action = treeReorder(lib, groups(), { kind, id }, { kind, id: before, after: false })
+    assert.ok(action)
+    lib = await send(action)
+    active = afterReorder(active, action.revision, lib)
+  }
+  const [preset, direct, live] = groups()
+  assert.deepEqual(lib.modelOrder, [p2, a2, p1, a1])
+  await move('groups', live.id, preset.id)
+  await move('models', a1, a2)
+  assert.deepEqual(lib.modelOrder, [p2, a1, p1, a2])
+  await move('models', p1, p2)
+  const [one, two] = live.items.map((m) => m.id)
+  await move('models', two, one)
+  lib = await send({})
+  assert.deepEqual(lib.modelOrder, [p1, a1, p2, a2])
+  assert.deepEqual(lib.groupOrder, [live.id, preset.id, direct.id])
+  assert.deepEqual(
+    groups().map((g) => g.items.map((m) => m.id)),
+    [
+      [two, one],
+      [p1, p2],
+      [a1, a2],
+    ],
+  )
+  assert.deepEqual(active, { ...draft, revision: lib.revision })
+  assert.equal(afterReorder(draft, lib.revision, lib), draft)
+  const fields = {
+    copy: false,
+    separate: false,
+    credential: 'keep' as const,
+    name: 'Edited',
+    connectionName: 'A',
+    note: '',
+    context: '',
+  }
+  const stale = await post('library', prepareSave(lib, draft, fields).action)
+  assert.equal(stale.status, 400)
+  const saved = await send(prepareSave(lib, active, fields).action)
+  assert.equal(saved.models[0].params.maxTokens, 42)
+  assert.equal(saved.models[0].connectionId, a)
+  assert.deepEqual(saved.catalogOrder, [two, one])
+  assert.deepEqual(saved.modelOrder, lib.modelOrder)
+  assert.deepEqual(saved.groupOrder, lib.groupOrder)
+})
 
 test('the DSH catalog exposes available windows without resolving every model or inferring missing values', async (t) => {
   const { post, close } = await host({

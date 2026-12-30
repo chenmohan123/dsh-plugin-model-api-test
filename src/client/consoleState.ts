@@ -1,6 +1,7 @@
-import type { Draft, Library, ModelInfo, Translate } from '../shared/types.ts'
+import type { Draft, Library, LibraryAction, ModelInfo, Translate } from '../shared/types.ts'
 import { builtins, defaults } from '../shared/defaults.ts'
 import { savedDraft } from '../shared/jobs.ts'
+import { applyOrder, materializeOrder, moveOrder, savedGroupId } from '../shared/order.ts'
 import { buildRequest } from '../protocols/request.ts'
 import { omitDefaultTemperature } from '../protocols/encode/params.ts'
 import { displayName, pickerOptions } from './sources.ts'
@@ -11,7 +12,7 @@ import { dshId, promptOnly, type Row, type TestMode } from './state.ts'
 export interface SourceGroup {
   id: string
   label: string
-  managed: boolean
+  kind: 'connection' | 'preset' | 'catalog'
   items: { id: string; name: string; model: string; source: string; capacity?: ContextBadge }[]
 }
 export interface RunSnapshot {
@@ -62,14 +63,10 @@ export function modelGroups(lib: Library, catalog: ModelInfo[], t: Translate): S
   const groups = new Map<string, SourceGroup>()
   for (const item of pickerOptions(lib, catalog)) {
     const m = saved.get(item.id)
-    const id = m?.connectionId
-      ? `connection:${m.connectionId}`
-      : m
-        ? `preset:${m.provider}`
-        : `catalog:${item.source}`
+    const id = m ? savedGroupId(m) : `catalog:${item.source}`
     const group: SourceGroup = groups.get(id) ?? {
       id,
-      managed: !m?.connectionId,
+      kind: m?.connectionId ? 'connection' : m ? 'preset' : 'catalog',
       label: m?.provider ? `${t('已保存', 'Saved')} · ${item.source}` : item.source,
       items: [],
     }
@@ -81,9 +78,59 @@ export function modelGroups(lib: Library, catalog: ModelInfo[], t: Translate): S
       : m
         ? stored
         : managed.get(item.id)
-    group.items.push({ ...item, capacity: contextBadge(info, t, m ? undefined : { status: 'current' }) })
+    group.items.push({
+      ...item,
+      capacity: contextBadge(info, t, m ? undefined : { status: 'current' }),
+    })
   }
-  return [...groups.values()]
+  for (const group of groups.values()) {
+    if (group.kind === 'catalog') group.items = applyOrder(group.items, lib.catalogOrder)
+  }
+  return applyOrder([...groups.values()], lib.groupOrder)
+}
+
+export type TreeItem = { kind: 'groups' | 'models'; id: string }
+export type TreeDrop = TreeItem & { after: boolean }
+
+export function treeReorder(
+  lib: Library,
+  groups: SourceGroup[],
+  active: TreeItem,
+  target: TreeDrop,
+): Extract<LibraryAction, { op: 'reorder' | 'reorderCatalog' }> | undefined {
+  if (active.kind !== target.kind) return
+  const { revision } = lib
+  if (active.kind === 'groups') {
+    const order = groups.map((g) => g.id)
+    const ids = moveOrder(order, order, active.id, target.id, target.after)
+    if (ids) return { op: 'reorder', kind: 'groups', ids, revision }
+    return
+  }
+  const group = groups.find((g) => g.items.some((m) => m.id === active.id))
+  if (!group) return
+  const members = group.items.map((m) => m.id)
+  if (group.kind === 'catalog') {
+    const ids = moveOrder(members, members, active.id, target.id, target.after)
+    if (!ids) return
+    // Only the order within this catalog group changes. Leave other providers alone.
+    const changed = new Set(members)
+    return {
+      op: 'reorderCatalog',
+      ids: [...ids, ...(lib.catalogOrder ?? []).filter((id) => !changed.has(id))],
+      revision,
+    }
+  }
+  // The flat library can interleave groups. Keep the slots of all other saved entries.
+  const order = materializeOrder(
+    lib.modelOrder,
+    lib.models.map((m) => m.id),
+  )
+  const ids = moveOrder(order, members, active.id, target.id, target.after)
+  if (ids) return { op: 'reorder', kind: 'models', ids, revision }
+}
+
+export function afterReorder(draft: Draft, fromRevision: number, next: Library): Draft {
+  return draft.revision === fromRevision ? { ...draft, revision: next.revision } : draft
 }
 
 export function filterGroups(groups: SourceGroup[], query: string) {

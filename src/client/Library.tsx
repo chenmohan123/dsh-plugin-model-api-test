@@ -10,6 +10,7 @@ import type {
   Translate,
 } from '../shared/types.ts'
 import { connectionDraft } from '../shared/jobs.ts'
+import { applyOrder } from '../shared/order.ts'
 import { TextEditor, usePromptSyntax } from '../editor/TextEditor.tsx'
 import { promptIssue } from '../editor/json.ts'
 import { protocols } from './state.ts'
@@ -377,7 +378,7 @@ function LibraryManager({
                     )}
                   </small>
                 )}
-                {lib.models.map((m) => {
+                {applyOrder(lib.models, lib.modelOrder).map((m) => {
                   const c = lib.connections.find((c) => c.id === m.connectionId)
                   if (!matches([m.name, m.model, m.note, c?.name, m.provider].join(' '))) return null
                   const label = modelTitle(m, lib)

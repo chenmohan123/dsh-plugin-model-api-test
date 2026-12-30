@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sameMetadataTarget } from '../shared/connection.ts'
 import { normalizeWindows, setLocalWindow, validWindow } from '../shared/contextWindow.ts'
 import { builtins } from '../shared/defaults.ts'
+import { applyOrder, materializeOrder, savedGroupId } from '../shared/order.ts'
 import type { Library, LibraryAction, Store } from '../shared/types.ts'
 import { bind, commit, recordVersion, resolve, stale, type Pending } from './credentials.ts'
 import { exportData, importData } from './exchange.ts'
@@ -20,6 +21,26 @@ function upsert<T extends { id: string }>(list: T[], next: T) {
   const index = list.findIndex((row) => row.id === next.id)
   if (index === -1) list.push(next)
   else list[index] = next
+}
+
+// Freeze the old visible sequence before the first edit of a legacy library.
+// Group order is independent of the current first model, even after a move or import.
+function updateOrder(previous: State, state: State, action: LibraryAction) {
+  if (action.op === 'reorder') {
+    if (action.kind === 'models') state.modelOrder = [...action.ids]
+    else state.groupOrder = [...action.ids]
+  } else {
+    const oldIds = new Set(previous.models.map((m) => m.id))
+    const ids = state.models.map((m) => m.id)
+    const added = ids.filter((id) => !oldIds.has(id))
+    state.modelOrder = materializeOrder([...added, ...(previous.modelOrder ?? [])], ids)
+  }
+
+  const before = new Set(applyOrder(previous.models, previous.modelOrder).map(savedGroupId))
+  const current = new Set(state.models.map(savedGroupId))
+  const addedGroups = [...current].filter((id) => !before.has(id))
+  const retained = (state.groupOrder ?? []).filter((id) => current.has(id) || id.startsWith('catalog:'))
+  state.groupOrder = [...new Set([...addedGroups, ...retained, ...[...before].filter((id) => current.has(id))])]
 }
 
 function save(state: State, action: Extract<LibraryAction, { op: 'save' }>): Pending | undefined {
@@ -52,10 +73,11 @@ function save(state: State, action: Extract<LibraryAction, { op: 'save' }>): Pen
     }
     upsert(state.connections, next)
   }
+  const modelId = oldModel?.id ?? `model-${randomUUID()}`
   upsert(
     state.models,
     parse(model, {
-      id: oldModel?.id ?? `model-${randomUUID()}`,
+      id: modelId,
       name: action.name?.trim() || d.model,
       connectionId,
       provider: d.provider || undefined,
@@ -123,6 +145,37 @@ function edit(state: State, action: LibraryAction): Pending | undefined {
       if (kind === 'templates' && id === state.defaultTemplate) delete state.defaultTemplate
       return
     }
+    case 'reorderCatalog': {
+      if (
+        !Array.isArray(action.ids) ||
+        new Set(action.ids).size !== action.ids.length ||
+        action.ids.some((id) => typeof id !== 'string' || !id.startsWith('dsh:') || id.length > 8192)
+      )
+        throw new Error('DSH 模型顺序无效。')
+      state.catalogOrder = [...action.ids]
+      return
+    }
+    case 'reorder': {
+      if (!Array.isArray(action.ids)) throw new Error(stale)
+      if (action.kind === 'models') {
+        const ids = new Set(state.models.map((m) => m.id))
+        if (
+          action.ids.length !== ids.size ||
+          new Set(action.ids).size !== ids.size ||
+          action.ids.some((id) => !ids.has(id))
+        )
+          throw new Error('模型顺序与当前模型库不一致，请刷新后重试。')
+        return
+      }
+      if (
+        action.kind !== 'groups' ||
+        action.ids.length > 500 ||
+        new Set(action.ids).size !== action.ids.length ||
+        action.ids.some((id) => typeof id !== 'string' || !id.trim() || id.length > 300)
+      )
+        throw new Error('分组顺序无效。')
+      return
+    }
     default:
       throw new Error('Unsupported action')
   }
@@ -161,6 +214,13 @@ export async function openStore(ctx: any): Promise<Store> {
           )
         const state = structuredClone(previous)
         const pending = edit(state, action)
+        if (
+          action.op === 'save' ||
+          action.op === 'import' ||
+          action.op === 'reorder' ||
+          (action.op === 'delete' && action.kind === 'models')
+        )
+          updateOrder(previous, state, action)
         const next = parse(stateSchema, { ...state, revision: state.revision + 1 })
         await commit(ctx, domain, previous, next, pending)
         return snapshot(next)

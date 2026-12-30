@@ -1,5 +1,17 @@
 # 变更记录 / Changelog
 
+## [0.2.22](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.22) · 2026-12-30
+
+- 修复已保存模型与 DSH 目录同时显示时拖动失败的问题。两种顺序分别保存在插件内，拖动分组也可以在模型行上松手。
+- 修复排序后无法保存当前表单，以及旧模型库删除组内首个模型时分组跳位的问题。
+- Saved models and DSH catalog rows now reorder independently in the plugin. Groups can be dropped on model rows.
+- Reordering no longer makes the current draft stale. Removing the first model in an older library keeps its group in place.
+
+## [0.2.21](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.21) · 2026-12-30
+
+- 模型库的分组和组内模型改为按保存的顺序显示：可拖动分组标题调整分组顺序，也可在同一分组内拖动模型调整顺序。新保存的模型排在最前，新连接的分组也排在最前；拖动结果会保存，搜索时暂不启用拖动。
+- The model library now keeps an explicit saved order for groups and their models. Drag a group heading to reorder groups, or drag a model within its group to reorder models. Newly saved models and new connection groups appear first. The order persists, and dragging is disabled while searching.
+
 ## [0.2.20](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.20) · 2026-12-30
 
 - 思考开关改为同时控制顶层的 `enable_thinking` 和 `chat_template_kwargs.enable_thinking`，兼容两种读取方式；`reasoning_effort` 只表示深度并原样发送，`none` 可与开启的思考组合。关闭思考时不再强制清空深度。

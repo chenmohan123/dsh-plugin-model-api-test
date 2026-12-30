@@ -1,6 +1,13 @@
 import * as React from 'react'
 import type { Translate } from '../shared/types.ts'
-import { filterGroups, treeEnterTarget, treeKey, type SourceGroup } from './consoleState.ts'
+import {
+  filterGroups,
+  treeEnterTarget,
+  treeKey,
+  type SourceGroup,
+  type TreeItem,
+  type TreeDrop,
+} from './consoleState.ts'
 import type { ContextBadge } from './contextWindow.ts'
 import type { TestMode } from './state.ts'
 
@@ -62,6 +69,7 @@ export interface ModelTreeProps {
   pick: (id: string) => void
   manual: () => void
   add: (id: string) => void
+  reorder?: (active: TreeItem, target: TreeDrop) => void
   busy: boolean
   popup?: boolean
 }
@@ -77,11 +85,14 @@ export function ModelTree({
   pick,
   manual,
   add,
+  reorder,
   busy,
   popup,
 }: ModelTreeProps) {
   const [query, search] = React.useState('')
   const [collapsed, fold] = React.useState<string[]>([])
+  const [dragging, setDragging] = React.useState<TreeItem>()
+  const [over, setOver] = React.useState<TreeDrop>()
   const visible = React.useMemo(() => filterGroups(groups, query), [groups, query])
   const list = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLInputElement>(null)
@@ -131,6 +142,23 @@ export function ModelTree({
     if (index < 0) box.current?.focus()
     else items[index % items.length].focus()
   }
+  const drag = !!reorder && !busy && !query.trim()
+  const zone = (event: React.DragEvent, id: string, kind: TreeItem['kind']): TreeDrop => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return { kind, id, after: event.clientY > rect.top + rect.height / 2 }
+  }
+  const endDrag = () => {
+    setDragging(undefined)
+    setOver(undefined)
+  }
+  const drop = (event: React.DragEvent, id: string, kind: TreeItem['kind']) => {
+    // A group dropped over a row must bubble to the section and use its bounds.
+    if (!drag || !reorder || dragging?.kind !== kind) return
+    event.preventDefault()
+    event.stopPropagation()
+    endDrag()
+    reorder(dragging, zone(event, id, kind))
+  }
   return (
     <div className={`mat-tree${popup ? ' in-modal' : ''}`} onKeyDown={move}>
       {!popup && (
@@ -159,24 +187,58 @@ export function ModelTree({
       <div ref={list} className="mat-treeItems">
         {visible.map((g) => {
           const open = !!query.trim() || !collapsed.includes(g.id)
+          const canDragModel = drag && g.items.length > 1
+          const sameGroup = dragging?.kind === 'models' && g.items.some((m) => m.id === dragging.id)
           const addLabel = t(`在 ${g.label} 添加模型`, `Add model on ${g.label}`)
+          const groupDrop = over?.kind === 'groups' && over.id === g.id && dragging?.kind === 'groups'
           return (
-            <section className="mat-modelGroup" key={g.id}>
-              <div className="mat-groupTitle">
+            <section
+              className={`mat-modelGroup${groupDrop ? ' mat-dropBefore' : ''}${dragging?.kind === 'groups' && dragging.id === g.id ? ' mat-dragging' : ''}`}
+              data-drop={groupDrop ? (over!.after ? 'after' : 'before') : undefined}
+              key={g.id}
+              onDragOver={(e) => {
+                if (!drag || dragging?.kind !== 'groups' || dragging.id === g.id) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                const next = zone(e, g.id, 'groups')
+                if (next.id !== over?.id || next.after !== over?.after) setOver(next)
+              }}
+              onDragLeave={(e) => {
+                if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+                  setOver((old) => (old?.kind === 'groups' && old.id === g.id ? undefined : old))
+              }}
+              onDrop={(e) => drop(e, g.id, 'groups')}
+            >
+              <div
+                className="mat-groupTitle"
+                draggable={drag && groups.length > 1}
+                onDragStart={(e) => {
+                  if (!drag || groups.length < 2) return
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', g.label)
+                  setOver(undefined)
+                  setDragging({ kind: 'groups', id: g.id })
+                }}
+                onDragEnd={endDrag}
+              >
                 <button
                   className="mat-disclosure"
                   aria-expanded={open}
-                  title={g.label}
+                  title={
+                    drag && groups.length > 1
+                      ? `${g.label} · ${t('拖动调整分组顺序', 'Drag to reorder groups')}`
+                      : g.label
+                  }
                   onClick={() => {
                     if (query.trim()) return
                     fold((old) => (open ? [...old, g.id] : old.filter((key) => key !== g.id)))
                   }}
                 >
-                  <Glyph name={g.managed ? 'cloud' : 'server'} size={15} />
+                  <Glyph name={g.kind === 'connection' ? 'server' : 'cloud'} size={15} />
                   <span>{g.label}</span>
                   {!query.trim() && <Glyph name="caret" size={13} />}
                 </button>
-                {!g.managed && !multi && (
+                {g.kind === 'connection' && !multi && (
                   <button
                     className="mat-iconBtn"
                     aria-label={addLabel}
@@ -204,34 +266,65 @@ export function ModelTree({
                   ]
                     .filter(Boolean)
                     .join(' · ')
+                  const modelDrop = over?.kind === 'models' && over.id === m.id && dragging?.kind === 'models'
                   return (
-                    <button
+                    <div
+                      className={`mat-modelRowWrap${modelDrop ? ' mat-dropBefore' : ''}${dragging?.kind === 'models' && dragging.id === m.id ? ' mat-dragging' : ''}`}
+                      data-drop={modelDrop ? (over!.after ? 'after' : 'before') : undefined}
                       key={m.id}
-                      className="mat-modelRow"
-                      aria-label={title}
-                      title={title}
-                      data-model-id={m.id}
-                      aria-current={!multi && on ? true : undefined}
-                      aria-pressed={multi ? on : undefined}
-                      disabled={busy}
-                      onClick={() => pick(m.id)}
                     >
-                      {multi ? (
-                        <span className="mat-checkMark">{on && <Glyph name="check" size={13} />}</span>
-                      ) : (
-                        <Glyph name={on ? 'check' : 'layers'} size={15} />
-                      )}
-                      <span className="mat-modelRowText">
-                        <span>{m.name}</span>
-                        {model && <small>{model}</small>}
-                      </span>
-                      {capacity && (
-                        <small className="mat-rowCapacity" title={capacity.hint}>
-                          {capacity.text}
-                        </small>
-                      )}
-                      {favorite === m.id && <Glyph name="star" size={13} />}
-                    </button>
+                      <button
+                        className="mat-modelRow"
+                        aria-label={title}
+                        title={
+                          canDragModel
+                            ? `${title} · ${t('拖动调整组内顺序', 'Drag to reorder within group')}`
+                            : title
+                        }
+                        data-model-id={m.id}
+                        aria-current={!multi && on ? true : undefined}
+                        aria-pressed={multi ? on : undefined}
+                        disabled={busy}
+                        draggable={canDragModel}
+                        onDrop={(e) => drop(e, m.id, 'models')}
+                        onDragStart={(e) => {
+                          if (!canDragModel) return
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', m.name)
+                          setOver(undefined)
+                          setDragging({ kind: 'models', id: m.id })
+                        }}
+                        onDragOver={(e) => {
+                          if (!canDragModel || !sameGroup || dragging.id === m.id) return
+                          e.preventDefault()
+                          e.dataTransfer.dropEffect = 'move'
+                          const next = zone(e, m.id, 'models')
+                          if (next.id !== over?.id || next.after !== over?.after) setOver(next)
+                        }}
+                        onDragLeave={(e) => {
+                          if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+                            setOver((old) => (old?.kind === 'models' && old.id === m.id ? undefined : old))
+                        }}
+                        onDragEnd={endDrag}
+                        onClick={() => pick(m.id)}
+                      >
+                        {multi ? (
+                          <span className="mat-checkMark">{on && <Glyph name="check" size={13} />}</span>
+                        ) : (
+                          <Glyph name={on ? 'check' : 'layers'} size={15} />
+                        )}
+                        <span className="mat-modelRowText">
+                          <span>{m.name}</span>
+                          {model && <small>{model}</small>}
+                        </span>
+                        {capacity && (
+                          <small className="mat-rowCapacity" title={capacity.hint}>
+                            {capacity.text}
+                          </small>
+                        )}
+                        {favorite === m.id && <Glyph name="star" size={13} />}
+                      </button>
+                    </div>
                   )
                 })}
             </section>

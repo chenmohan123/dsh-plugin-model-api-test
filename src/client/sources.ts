@@ -1,4 +1,5 @@
 import { containsCredential } from '../shared/credentials.ts'
+import { applyOrder } from '../shared/order.ts'
 import type { Draft, Library, ModelInfo, SavedConnection, SavedModel, Translate } from '../shared/types.ts'
 import { dshId } from './state.ts'
 
@@ -136,7 +137,7 @@ interface Option {
 
 export function pickerOptions(lib: Library, catalog: ModelInfo[]): Option[] {
   return [
-    ...lib.models.map(
+    ...applyOrder(lib.models, lib.modelOrder).map(
       (m): Option => ({
         id: m.id,
         group: 'saved',

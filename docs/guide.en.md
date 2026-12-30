@@ -13,6 +13,7 @@ The plugin supports DSH 0.3 from `0.3.0-rc.3` and DSH 0.4 from `0.4.0-alpha.1`. 
 ## Send your first request
 
 1. In **Quick test**, search by model name, ID or connection. The header shows the selected model while the library is open. Collapse the sidebar or narrow the window to open the grouped library from the model name. Narrow windows have separate **Input** and **Results** views.
+   - Drag a group heading onto another heading or model row to move the group. Drag a model within its own group to change its position. The plugin remembers separate orders for saved models and DSH catalog rows without changing global DSH settings. Newly saved models appear first in their group, and new groups appear first in the list. Dragging is disabled while searching.
 2. Choose a model, or select **Direct API**, set a protocol and enter an endpoint and model ID. Enter a key if required. Presets cover OpenAI Chat, Responses, Anthropic, native DashScope, Bailian Chat-compatible and local Ollama. Check the actual service URL before using a preset.
 3. Keep “Reply with OK only.” to check connectivity or enter a question. **Preview** inspects a direct request without running inference. Click **Send test** or press `Ctrl+Enter`.
 4. Read the reply under **Answer** and the timing and usage under **Stats**. **Debug** shows the request, response, stream events and answer JSON when available. Available data depends on the route and provider.

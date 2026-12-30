@@ -454,6 +454,54 @@
 .mat .mat-modelGroup + .mat-modelGroup {
   margin-top: 10px;
 }
+.mat .mat-modelGroup {
+  position: relative;
+}
+.mat .mat-modelGroup[data-drop]::before,
+.mat .mat-modelRowWrap[data-drop]::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+.mat .mat-modelGroup[data-drop='before']::before {
+  top: -6px;
+}
+.mat .mat-modelGroup[data-drop='after']::before {
+  bottom: -6px;
+}
+.mat .mat-modelRowWrap {
+  position: relative;
+}
+.mat .mat-modelRowWrap[data-drop='before']::before {
+  top: -1px;
+}
+.mat .mat-modelRowWrap[data-drop='after']::before {
+  bottom: -1px;
+}
+.mat .mat-groupTitle[draggable='true'],
+.mat .mat-modelRow[draggable='true'] {
+  cursor: grab;
+}
+.mat .mat-groupTitle:active,
+.mat .mat-modelRow[draggable='true']:active {
+  cursor: grabbing;
+}
+.mat .mat-groupTitle[draggable='true'] .mat-disclosure {
+  cursor: inherit;
+}
+.mat .mat-modelRow[draggable='true'] {
+  user-select: none;
+}
+.mat .mat-modelGroup.mat-dragging,
+.mat .mat-modelRowWrap.mat-dragging {
+  opacity: 0.45;
+}
 .mat .mat-groupTitle {
   gap: 2px;
   margin-bottom: 2px;
@@ -532,7 +580,7 @@
 .mat .mat-tree .mat-modelRow:is([aria-current='true'], [aria-pressed='true']) .mat-glyph {
   color: inherit;
 }
-.mat .mat-modelRow + .mat-modelRow {
+.mat .mat-modelRowWrap + .mat-modelRowWrap {
   margin-top: 1px;
 }
 .mat .mat-checkMark {

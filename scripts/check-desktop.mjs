@@ -78,7 +78,9 @@ async function checkBoot(phase) {
     await ctx.plugin(LlmRuntime)
     ctx.llm.registerAdapter(['local-demo'], new Echo())
     ctx.provide('modelController', {
-      catalog: async () => ({ groups: [{ id: 'local-demo', models: [{ id: draft.model, name: 'Test' }] }] }),
+      catalog: async () => ({
+        groups: [{ id: 'local-demo', models: [{ id: draft.model, name: 'Test' }, { id: 'other' }] }],
+      }),
     })
     const plugin = await import(pathToFileURL(join(extracted, pkg.exports['.'])).href)
     const fiber = ctx.plugin(plugin)
@@ -101,6 +103,8 @@ async function checkBoot(phase) {
     }
     const library = await read('library')
     assert.equal(library.models.length, phase === 1 ? 0 : 1)
+    const catalogIds = (await read('catalog')).map((m) => `dsh:${JSON.stringify([m.provider, m.id])}`).reverse()
+    const catalogGroup = 'catalog:DSH · local-demo'
     const managed = { ...draft, url: '', key: '', provider: 'local-demo' }
     const reply = await post('run', { id: 'smoke', draft: managed })
     assert.equal(reply.status, 200)
@@ -116,8 +120,17 @@ async function checkBoot(phase) {
       const saved = await read('library', { op: 'save', revision: 0, name: 'Demo', draft, remember: true })
       assert.equal(saved.connections[0].hasKey, true)
       assert.ok(!JSON.stringify(saved).includes(draft.user))
+      const ordered = await read('library', { op: 'reorderCatalog', revision: saved.revision, ids: catalogIds })
+      await read('library', {
+        op: 'reorder',
+        kind: 'groups',
+        revision: ordered.revision,
+        ids: [catalogGroup, ...saved.groupOrder],
+      })
     } else {
       const [model] = library.models
+      assert.deepEqual(library.catalogOrder, catalogIds)
+      assert.deepEqual(library.groupOrder, [catalogGroup, `connection:${model.connectionId}`])
       const selected = {
         ...draft,
         key: '',
@@ -141,7 +154,7 @@ async function checkBoot(phase) {
       assert.ok(!JSON.stringify(exported).includes(draft.user))
       assert.equal(exported.templates, undefined)
       // Two models share the fixture. Renaming the alias keeps the queued draft usable.
-      const shared = await read('library', {
+      const added = await read('library', {
         op: 'save',
         revision: withTemplate.revision,
         draft: {
@@ -154,6 +167,12 @@ async function checkBoot(phase) {
         name: 'Second',
         connectionName: 'Local test',
       })
+      const ids = added.models.map((m) => m.id)
+      assert.deepEqual(added.modelOrder, [...ids].reverse())
+      const shared = await read('library', { op: 'reorder', kind: 'models', revision: added.revision, ids })
+      assert.deepEqual(shared.modelOrder, ids)
+      assert.deepEqual(shared.catalogOrder, catalogIds)
+      assert.deepEqual(shared.groupOrder, library.groupOrder)
       assert.equal(shared.connections.length, 1)
       assert.equal(shared.models.length, 2)
       assert.equal((await read('preview', { draft: selected })).headers.Authorization, 'Bearer <API_KEY>')
@@ -214,7 +233,7 @@ try {
   await checkBoot(1)
   await checkBoot(2)
   console.log(
-    `PASS DSH ${installed.version} · ZIP ${hash} · version gate, offline stream, save, reopen, preview, export, shared update guard, separate connection, forget and unload`,
+    `PASS DSH ${installed.version} · ZIP ${hash} · version gate, offline stream, save, reorder, reopen, preview, export, shared update guard, separate connection, forget and unload`,
   )
 } finally {
   assert.equal(dirname(root), tmpdir())
