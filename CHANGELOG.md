@@ -1,5 +1,10 @@
 # 变更记录 / Changelog
 
+## [0.2.20](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.20) · 2026-12-30
+
+- 思考开关改为同时控制顶层的 `enable_thinking` 和 `chat_template_kwargs.enable_thinking`，兼容两种读取方式；`reasoning_effort` 只表示深度并原样发送，`none` 可与开启的思考组合。关闭思考时不再强制清空深度。
+- The reasoning switch now controls both top-level `enable_thinking` and `chat_template_kwargs.enable_thinking`, so hosts reading either field agree. `reasoning_effort` only expresses depth and is sent verbatim; `none` can pair with thinking enabled. Turning thinking off no longer requires clearing the effort.
+
 ## [0.2.19](https://github.com/chenmohan123/dsh-plugin-model-api-test/releases/tag/v0.2.19) · 2026-12-24
 
 - 支持 DSH `0.4.0-alpha.1` 起的 0.4 系列，保留 `0.3.0-rc.3` 起的 0.3 系列支持。修复升级后插件被版本检查拦截的问题，无需版本豁免或数据迁移。

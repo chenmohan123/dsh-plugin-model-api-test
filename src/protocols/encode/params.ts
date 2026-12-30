@@ -16,10 +16,7 @@ function thinking({ params: p, protocol, model }: Draft, out: Dict) {
   const { thinking, budget, thinkingFormat: format = 'auto' } = p
   const effort = p.effort?.trim() || undefined
   if (!thinking && !effort && budget === undefined) return
-  if (thinking === 'off' && (budget !== undefined || (effort && effort !== 'none'))) {
-    throw new Error('关闭思考时请移除思考预算和深度')
-  }
-  if (thinking === 'on' && effort === 'none') throw new Error('开启思考与 none 深度冲突')
+  if (thinking === 'off' && budget !== undefined) throw new Error('关闭思考时请移除思考预算')
   if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 0))
     throw new Error('思考预算须为非负整数')
 
@@ -39,7 +36,13 @@ function thinking({ params: p, protocol, model }: Draft, out: Dict) {
     if (budget !== undefined && effort && /^qwen3\.8-/i.test(model)) {
       throw new Error('Qwen3.8 不支持同时指定思考预算和深度')
     }
-    if (thinking) out.enable_thinking = thinking === 'on'
+    // DashScope and Qwen read enable_thinking and reasoning_effort from parameters;
+    // the switch controls the former and effort only expresses depth.
+    const enabled = thinking === 'on' ? true : thinking === 'off' ? false : undefined
+    if (enabled !== undefined) {
+      out.enable_thinking = enabled
+      out.chat_template_kwargs = { ...out.chat_template_kwargs, enable_thinking: enabled }
+    }
     if (budget !== undefined) out.thinking_budget = budget
     if (effort) out.reasoning_effort = effort
     return
@@ -50,9 +53,20 @@ function thinking({ params: p, protocol, model }: Draft, out: Dict) {
     if (effort) out.reasoning_effort = effort
     return
   }
-  const value = effort ?? (thinking === 'off' ? 'none' : 'medium')
-  if (protocol === 'responses') out.reasoning = { effort: value }
-  else out.reasoning_effort = value
+  if (protocol === 'responses') {
+    if (effort) out.reasoning = { effort }
+    else if (thinking === 'on') out.reasoning = { effort: 'medium' }
+    return
+  }
+  // OpenAI-compatible Chat: the switch drives both top-level enable_thinking and
+  // chat_template_kwargs.enable_thinking so hosts reading either field agree. Effort
+  // is always sent verbatim, including none, and never encodes the switch.
+  const enabled = thinking === 'on' ? true : thinking === 'off' ? false : undefined
+  if (enabled !== undefined) {
+    out.enable_thinking = enabled
+    out.chat_template_kwargs = { ...out.chat_template_kwargs, enable_thinking: enabled }
+  }
+  if (effort) out.reasoning_effort = effort
 }
 
 function responseFormat(protocol: Protocol, { format: type, schema }: Params, out: Dict) {

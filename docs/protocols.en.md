@@ -20,7 +20,7 @@ Known incompatible models and reasoning modes omit the preset `temperature` and 
 
 - **Sampling**: `temperature`, `seed`, `top_p`, `top_k`, frequency, presence and repetition penalties, and `stop`. Some fields require compatible gateways.
 - **Output**: the plugin omits the output limit by default. Choose `max_tokens`, `max_completion_tokens` or another supported field. Structured output uses `response_format`.
-- **Reasoning**: `reasoning_effort` or the matching DeepSeek or Qwen format.
+- **Reasoning**: the `thinking` switch controls both top-level `enable_thinking` and `chat_template_kwargs.enable_thinking`; the request preview sends both together. `reasoning_effort` only expresses depth and is sent verbatim, so `none` can pair with `enable_thinking: true`. Format choices are `reasoning_effort`, DeepSeek or Qwen.
 - **Stream usage**: `include_usage` under `stream_options` is enabled by default. **Exclude** sends `false`; **Omit field** leaves it out. Raw request bodies are not modified.
 - **Response**: typically SSE, sometimes with a `[DONE]` marker. Usage depends on what the provider returns.
 
@@ -30,7 +30,7 @@ Known incompatible models and reasoning modes omit the preset `temperature` and 
 
 - **Sampling**: `temperature` and `top_p`. No form mapping for Seed, Top K, penalties or stop sequences.
 - **Output**: `max_output_tokens` is omitted by default. Structured output uses `text.format`.
-- **Reasoning**: `reasoning.effort`.
+- **Reasoning**: `reasoning.effort` only expresses depth. The `thinking` switch sends no field; when depth is blank and thinking is on, `medium` is filled in.
 - **Response**: named stream events. Event order and types depend on the server. No Chat stream usage option.
 
 ## Anthropic Messages
@@ -40,6 +40,7 @@ Known incompatible models and reasoning modes omit the preset `temperature` and 
 - **Sampling**: `temperature`, `top_p`, `top_k` and `stop_sequences`. No form mapping for Seed or penalties.
 - **Output**: required `max_tokens`, default `1024`. Supports JSON Schema; the form does not support `json_object`.
 - **Reasoning**: adaptive thinking, `output_config.effort` or a fixed `thinking` budget when supported.
+  Thinking can stay on with `output_config.effort: "none"`; clear the budget when turning it off.
 - **Response**: named events and content blocks. No Chat stream usage option. Images are limited to 5 MiB each.
 
 ## Native DashScope
@@ -53,7 +54,7 @@ The following fields are under `parameters`. For an OpenAI-compatible endpoint, 
 
 - **Sampling**: `temperature`, `seed`, `top_p`, `top_k`, frequency, presence and repetition penalties, and `stop`.
 - **Output**: the plugin omits the output limit by default. Specify `max_tokens` or another supported field. Structured output uses `response_format`.
-- **Reasoning**: `enable_thinking`, `reasoning_effort`, `thinking_budget`.
+- **Reasoning**: the switch controls both `parameters.enable_thinking` and `parameters.chat_template_kwargs.enable_thinking`; `reasoning_effort` only expresses depth (including `none`), and `thinking_budget` sets the budget. Clear the budget when turning thinking off.
 - **Response**: DashScope SSE with `X-DashScope-SSE`. The endpoint and settings determine incremental or cumulative output. No Chat stream usage option.
 
 ## DSH-managed models

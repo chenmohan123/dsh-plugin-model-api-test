@@ -50,11 +50,21 @@ test('incompatible parameter choices require correction when switching protocols
   assert.equal(issue(d), undefined)
   assert.equal(issue({ ...d, params: { stream: true, includeUsage: false } }), undefined)
   assert.equal(issue({ ...d, params: { stream: false, includeUsage: false } }), 'usage')
-  assert.equal(issue({ ...d, params: { stream: true, thinking: 'on', effort: 'none' } }), 'on')
+  assert.equal(issue({ ...d, params: { stream: true, thinking: 'on', effort: 'none' } }), undefined)
+  assert.equal(issue({ ...d, params: { stream: true, thinking: 'off', effort: 'high' } }), undefined)
+  assert.equal(issue({ ...d, params: { stream: true, thinking: 'off', effort: 'none' } }), undefined)
   assert.equal(issue({ ...d, params: { stream: true, thinking: 'off', budget: 0 } }), 'off')
   assert.equal(issue({ ...d, params: { stream: true, budget: 0 } }), 'budget')
   assert.equal(issue({ ...d, params: { stream: true, budget: 0, thinkingFormat: 'qwen' } }), undefined)
   const messages = { ...d, protocol: 'messages' as const }
+  assert.equal(
+    issue({ ...messages, params: { stream: true, thinking: 'on', effort: 'none', maxTokens: 2048 } }),
+    'on',
+  )
+  assert.equal(
+    issue({ ...messages, params: { stream: true, thinking: 'off', effort: 'high', maxTokens: 2048 } }),
+    undefined,
+  )
   assert.equal(issue({ ...messages, params: { stream: true, budget: 1024 } }), 'limit')
   assert.equal(issue({ ...messages, params: { stream: true, budget: 1024, maxTokens: 2048 } }), undefined)
   assert.equal(

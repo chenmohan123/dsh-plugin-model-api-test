@@ -295,6 +295,7 @@ test('DashScope HTTP streaming is in headers and generation settings belong to p
       result_format: 'message',
       incremental_output: false,
       enable_thinking: true,
+      chat_template_kwargs: { enable_thinking: true },
       thinking_budget: 0,
       max_completion_tokens: 90,
       temperature: 0,
@@ -362,26 +363,62 @@ test('usage follows the effective stream flag and respects explicitly supplied s
   assert.deepEqual(body({ stream: false, extra: { stream: true } }).stream_options, { include_usage: true })
 })
 
-test('Chat thinking format selects one representation and preserves false and explicit none', () => {
+test('Chat thinking switch drives both enable_thinking fields and effort stays independent', () => {
   const body = (params: Partial<Params>) => buildRequest(draft('chat', params)).body
-  assert.equal(body({ thinking: 'on' }).reasoning_effort, 'medium')
-  assert.equal(body({ thinking: 'off' }).reasoning_effort, 'none')
+  assert.equal(body({ thinking: 'on' }).enable_thinking, true)
+  assert.deepEqual(body({ thinking: 'on' }).chat_template_kwargs, { enable_thinking: true })
+  assert.equal(body({ thinking: 'off' }).enable_thinking, false)
+  assert.deepEqual(body({ thinking: 'off' }).chat_template_kwargs, { enable_thinking: false })
+  assert.equal(body({ thinking: 'off' }).reasoning_effort, undefined)
+  assert.equal(body({ thinking: 'on', effort: 'none' }).reasoning_effort, 'none')
+  assert.equal(body({ thinking: 'on', effort: 'none' }).enable_thinking, true)
+  assert.equal(body({ thinking: 'off', effort: 'none' }).reasoning_effort, 'none')
+  assert.equal(body({ thinking: 'off' }).reasoning_effort, undefined)
+  assert.equal(body({ effort: 'none' }).reasoning_effort, 'none')
+  assert.equal(body({ effort: 'none' }).enable_thinking, undefined)
   assert.equal(body({ effort: 'custom' }).reasoning_effort, 'custom')
+  assert.equal(body({ effort: 'custom' }).enable_thinking, undefined)
+  assert.equal(body({ thinking: 'on', thinkingFormat: 'effort' }).reasoning_effort, undefined)
+  assert.equal(body({ thinking: 'on', thinkingFormat: 'effort' }).enable_thinking, true)
+  assert.equal(body({ thinking: 'on', thinkingFormat: 'qwen', effort: 'high' }).reasoning_effort, 'high')
+  assert.equal(body({ thinking: 'on', thinkingFormat: 'qwen' }).enable_thinking, true)
+  assert.deepEqual(body({ thinking: 'on', thinkingFormat: 'qwen' }).chat_template_kwargs, {
+    enable_thinking: true,
+  })
   assert.deepEqual(body({ thinkingFormat: 'deepseek', thinking: 'off' }).thinking, { type: 'disabled' })
   assert.deepEqual(body({ thinkingFormat: 'deepseek', thinking: 'on', effort: 'high' }).thinking, {
     type: 'enabled',
   })
-  assert.equal(body({ thinkingFormat: 'qwen', thinking: 'off' }).enable_thinking, false)
-  assert.equal(body({ thinkingFormat: 'qwen', thinking: 'on', budget: 0 }).thinking_budget, 0)
+  assert.equal(body({ thinkingFormat: 'deepseek', effort: 'none' }).reasoning_effort, 'none')
   assert.deepEqual(body({ includeUsage: false }).stream_options, { include_usage: false })
-  assert.deepEqual(buildRequest(draft('responses', { thinking: 'off' })).body.reasoning, { effort: 'none' })
-  assert.equal(buildRequest(draft('dashscope', { effort: 'none' })).body.parameters.enable_thinking, undefined)
+  const responsesOff = buildRequest(draft('responses', { thinking: 'off' })).body
+  assert.equal(responsesOff.reasoning, undefined)
+  const responsesNone = buildRequest(draft('responses', { thinking: 'on', effort: 'none' })).body
+  assert.deepEqual(responsesNone.reasoning, { effort: 'none' })
+  const dash = (params: Partial<Params>) => buildRequest(draft('dashscope', params)).body.parameters
+  assert.deepEqual(dash({ thinking: 'off' }), {
+    result_format: 'message',
+    incremental_output: true,
+    enable_thinking: false,
+    chat_template_kwargs: { enable_thinking: false },
+  })
+  assert.deepEqual(dash({ thinking: 'on', effort: 'none' }), {
+    result_format: 'message',
+    incremental_output: true,
+    enable_thinking: true,
+    chat_template_kwargs: { enable_thinking: true },
+    reasoning_effort: 'none',
+  })
+  assert.deepEqual(dash({ effort: 'none' }), {
+    result_format: 'message',
+    incremental_output: true,
+    reasoning_effort: 'none',
+  })
 })
 
 test('mutually exclusive, unsupported or invalid options give an actionable field error', () => {
   const cases: [Protocol, Partial<Params>, RegExp][] = [
-    ['chat', { thinking: 'off', effort: 'high' }, /思考/],
-    ['chat', { thinking: 'on', effort: 'none' }, /思考/],
+    ['chat', { thinking: 'off', budget: 0 }, /思考/],
     ['chat', { stream: false, includeUsage: true }, /流式/],
     ['chat', { maxTokens: 128, maxField: 'model' }, /长度|上限/],
     ['chat', { maxTokens: 128, extra: { max_completion_tokens: 100 } }, /长度|上限/],

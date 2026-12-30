@@ -20,7 +20,7 @@
 
 - **采样**：`temperature`、`seed`、`top_p`、`top_k`、频率、存在和重复惩罚，以及停止词 `stop`。部分字段只适用于兼容网关。
 - **输出**：默认不发送上限。可按服务要求选择 `max_tokens` 或 `max_completion_tokens` 等字段。结构化输出使用 `response_format`。
-- **思考**：`reasoning_effort`，也可选 DeepSeek 或 Qwen 对应的格式。
+- **思考**：开关 `thinking` 同时控制顶层的 `enable_thinking` 和 `chat_template_kwargs.enable_thinking`，请求预览中两者一起发送。`reasoning_effort` 只表示深度，始终原样发送，`none` 也可以与开启的 `enable_thinking` 组合。思考格式可选 `reasoning_effort`、DeepSeek 或 Qwen。
 - **流式用量**：默认在 `stream_options` 下启用 `include_usage`。选「关闭」发送 `false`，选「不发送该字段」则省略。手动编辑的原始请求体不自动补充该字段。
 - **响应**：常见为 SSE，结束标记可能含 `[DONE]`。实际用量以服务商返回为准。
 
@@ -30,7 +30,7 @@
 
 - **采样**：`temperature` 和 `top_p`。表单不映射 Seed、Top K、惩罚项或停止词。
 - **输出**：`max_output_tokens` 默认不发送。结构化输出使用 `text.format`。
-- **思考**：`reasoning.effort`。
+- **思考**：`reasoning.effort` 仅表示深度；开关 `thinking` 不发送字段，深度留空且开启时才补默认 `medium`。
 - **响应**：采用具名事件流，事件顺序及类型由服务端决定，不使用 Chat 的流式用量选项。
 
 ## Anthropic Messages
@@ -40,6 +40,7 @@
 - **采样**：`temperature`、`top_p`、`top_k`，停止词为 `stop_sequences`。表单不映射 Seed 或惩罚项。
 - **输出**：`max_tokens` 必填，默认 `1024`。支持 JSON Schema，表单不支持 `json_object`。
 - **思考**：按模型能力使用自适应思考、`output_config.effort` 或 `thinking` 的固定预算。
+  开启思考时可搭配 `output_config.effort: "none"`；关闭思考时请清空预算。
 - **响应**：采用具名事件和内容块，不使用 Chat 的流式用量选项。单张图片最多 5 MiB。
 
 ## 百炼 DashScope 原生 API
@@ -53,7 +54,7 @@
 
 - **采样**：`temperature`、`seed`、`top_p`、`top_k`、频率、存在和重复惩罚，以及 `stop`。
 - **输出**：默认不发送上限，可指定 `max_tokens` 等字段；结构化输出用 `response_format`。
-- **思考**：`enable_thinking`、`reasoning_effort`、`thinking_budget`。
+- **思考**：`parameters.enable_thinking` 与 `parameters.chat_template_kwargs.enable_thinking` 由开关同时控制；`reasoning_effort` 只表示深度（可为 `none`），`thinking_budget` 表示预算。关闭思考时请清空预算。
 - **响应**：使用 DashScope SSE 和 `X-DashScope-SSE`，增量或累计模式由端点和参数决定。不使用 Chat 的流式用量选项。
 
 ## DSH 已配置的模型

@@ -147,11 +147,11 @@ export function parameterProblem(d: Draft, t: Translate) {
     topK: ['topK', `Top K · ${unsupported}`],
     stop: ['stop', `Stop · ${unsupported}`],
     penalty: [penalty, `${t('惩罚参数', 'Penalties')} · ${unsupported}`],
-    on: ['effort', t('开启思考时，深度不能为 none。', 'Reasoning cannot be on with effort set to none.')],
-    off: [
-      'thinking',
-      t('关闭思考时，请清空预算和深度。', 'Clear the budget and effort when reasoning is off.'),
+    on: [
+      'effort',
+      t('Messages 开启思考时，深度不能为 none。', 'Messages cannot be on with effort set to none.'),
     ],
+    off: ['thinking', t('关闭思考时，请清空思考预算。', 'Clear the reasoning budget when reasoning is off.')],
     format: [
       'format',
       t(

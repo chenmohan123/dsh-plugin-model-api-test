@@ -44,14 +44,15 @@ export function parameterIssue({ protocol, params: p, provider, model }: Draft) 
       return 'penalty'
   }
   const effort = p.effort?.trim()
-  if (p.thinking === 'on' && effort === 'none') return 'on'
-  if (p.thinking === 'off' && (p.budget !== undefined || (effort && effort !== 'none'))) return 'off'
+  // The switch only toggles enable_thinking; effort (including none) is depth and independent of it.
+  if (p.thinking === 'off' && p.budget !== undefined) return 'off'
   if (protocol === 'messages') {
     if (p.format === 'json_object') return 'format'
     if (p.budget !== undefined) {
       if (effort || p.thinkingFormat === 'adaptive') return 'adaptive'
       if (p.budget < 1024 || p.budget >= (p.maxTokens ?? 1024)) return 'limit'
     } else if (p.thinkingFormat === 'budget' && p.thinking !== 'off') return 'missing'
+    if (p.thinking === 'on' && effort === 'none') return 'on'
   } else if (p.budget !== undefined) {
     if (protocol === 'responses' || (protocol === 'chat' && p.thinkingFormat !== 'qwen')) return 'budget'
     if (effort && /^qwen3\.8-/i.test(model)) return 'qwen'
